@@ -142,7 +142,18 @@ public class PublicNetworkOnlyTest {
       "fd00::1",
       "fc00::1",
       "::ffff:127.0.0.1",
-      "::ffff:10.0.0.1"
+      "::ffff:10.0.0.1",
+      "192.88.99.1",
+      "::a9fe:a9fe",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b:1::a9fe:a9fe",
+      "2002:a9fe:a9fe::",
+      "2001::a9fe:a9fe",
+      "2001:1ff::1",
+      "2001:db8::1",
+      "3fff::1",
+      "100::1",
+      "4000::1"
     )) {
       assertFalse(
         PublicAddressDnsResolver.isPublic(InetAddress.getByName(address)),
@@ -154,7 +165,11 @@ public class PublicNetworkOnlyTest {
       "93.184.215.14",
       "172.32.0.1",
       "100.128.0.1",
-      "2606:4700::1111"
+      "2606:4700::1111",
+      "192.88.98.1",
+      "64:ff9b::808:808",
+      "2001:200::1",
+      "3fff:1000::1"
     )) {
       assertTrue(
         PublicAddressDnsResolver.isPublic(InetAddress.getByName(address)),
