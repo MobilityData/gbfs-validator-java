@@ -21,9 +21,9 @@ package org.mobilitydata.gbfs.validation.validator.versions;
 import java.util.Arrays;
 import java.util.List;
 
-public class Version31RC3 extends AbstractVersion {
+public class Version32RC extends AbstractVersion {
 
-  public static final String VERSION = "3.1-RC3";
+  public static final String VERSION = "3.2-RC";
 
   private static final List<String> FEEDS = Arrays.asList(
     "gbfs",
@@ -41,7 +41,7 @@ public class Version31RC3 extends AbstractVersion {
     "vehicle_availability"
   );
 
-  protected Version31RC3() {
+  protected Version32RC() {
     super(VERSION, FEEDS, Version30.CUSTOM_RULES);
   }
 

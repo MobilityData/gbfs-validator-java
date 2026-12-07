@@ -1,7 +1,7 @@
 {
     "last_updated": "2023-07-17T13:34:13+02:00",
     "ttl":0,
-    "version": "3.1-RC3",
+    "version": "3.2-RC",
     "data":{
       "datasets":[
         {
@@ -12,8 +12,8 @@
               "url":"https://berlin.example.com/gbfs/2/gbfs"
             },
             {
-              "version": "3.1-RC3",
-              "url":"https://berlin.example.com/gbfs/3.1-RC3/gbfs"
+              "version": "3.2-RC",
+              "url":"https://berlin.example.com/gbfs/3.2-RC/gbfs"
             }
           ],
           "area": {
@@ -63,8 +63,8 @@
               "url":"https://paris.example.com/gbfs/2/gbfs"
             },
             {
-              "version": "3.1-RC3",
-              "url":"https://paris.example.com/gbfs/3.1-RC3/gbfs"
+              "version": "3.2-RC",
+              "url":"https://paris.example.com/gbfs/3.2-RC/gbfs"
             }
           ],
           "area": {
