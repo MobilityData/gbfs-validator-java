@@ -111,7 +111,7 @@ components:
       properties:
         error:
           type: string
-          description: "Error code or identifier for the system error. Examples: HTTP_ERROR_404, PARSE_ERROR, CONNECTION_ERROR, FILE_NOT_FOUND."
+          description: "Error code or identifier for the system error. Examples: HTTP_ERROR_404, PARSE_ERROR, CONNECTION_ERROR, FILE_NOT_FOUND, REDIRECT_BLOCKED."
         message:
           type: string
           description: "Human-readable message describing the system error."

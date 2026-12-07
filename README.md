@@ -75,6 +75,28 @@ List of additional rules:
 * `NoMissingCurrentRangeMetersInVehicleStatusForMotorizedVehicles`
 * `NoMissingStoreUriInSystemInformation`
 
+## HTTP API
+
+The `gbfs-validator-java-api` module runs the validator as an HTTP service.
+
+### Private networks and local files
+
+By default the API only loads feeds from public internet addresses. It refuses any URL that resolves to a loopback, private, link-local or other non-public address, including URLs listed in the discovery file, OAuth token URLs and redirect targets. It also refuses `file:` URLs. Refused files are reported as `CONNECTION_ERROR` or `UNSUPPORTED_SCHEME` system errors.
+
+To validate feeds on a private network or local files, for example when running the API on your machine, set:
+
+    loader.public-network-only=false
+
+or the environment variable `LOADER_PUBLICNETWORKONLY=false`. Keep it on for any deployment that untrusted callers can reach.
+
+The CLI and the `Loader` class used as a library are not affected: `new Loader()` still loads any URL or local file.
+
+### Redirects and credentials
+
+Feed credentials (basic, bearer or OAuth) are only sent to the requested host and port. A redirect to another host or port is not followed for such requests and is reported as a `REDIRECT_BLOCKED` system error naming both origins. Use the final URL as the feed URL instead.
+
+Custom headers (`loader.http.headers`) are sent with every request, to any URL a caller supplies, so do not put secrets in them. When the `Loader` class is used as a library without `publicNetworkOnly`, custom headers are treated like credentials.
+
 ## Releasing
 
 The recommended way to release is via the repository's [Releases](https://github.com/MobilityData/gbfs-validator-java/releases) page. 
