@@ -93,7 +93,9 @@ The CLI and the `Loader` class used as a library are not affected: `new Loader()
 
 ### Redirects and credentials
 
-Credentials and custom headers (`loader.http.headers`) are only sent to the requested origin. A redirect to another origin (host, port or scheme) is not followed for such requests and is reported as a `REDIRECT_BLOCKED` system error naming both origins. Use the final URL as the feed URL instead. This also applies to the `Loader` class used as a library.
+Feed credentials (basic, bearer or OAuth) are only sent to the requested host and port. A redirect to another host or port is not followed for such requests and is reported as a `REDIRECT_BLOCKED` system error naming both origins. Use the final URL as the feed URL instead.
+
+Custom headers (`loader.http.headers`) are sent with every request, to any URL a caller supplies, so do not put secrets in them. When the `Loader` class is used as a library without `publicNetworkOnly`, custom headers are treated like credentials.
 
 ## Releasing
 

@@ -143,8 +143,8 @@ public class Loader {
    * @param connectTimeoutSeconds connection timeout in seconds
    * @param responseTimeoutSeconds response timeout in seconds
    * @param threadPoolSize number of threads for parallel loading
-   * @param customHeaders custom HTTP headers to include in all requests. Like credentials, they
-   *     are only sent to the requested origin: a redirect to another origin is not followed.
+   * @param customHeaders custom HTTP headers to include in all requests. Unless publicNetworkOnly
+   *     is true, they are treated like credentials: a redirect to another origin is not followed.
    * @param publicNetworkOnly when true, only http(s) URLs on public internet addresses are
    *     loaded: local files and hosts resolving to private, loopback or link-local addresses
    *     are rejected, including feed URLs listed in the discovery file and redirect targets.
@@ -451,9 +451,11 @@ public class Loader {
     HttpGet httpGet = new HttpGet(fileURI);
 
     // Sensitive headers make HttpClient refuse redirects to another origin instead of forwarding
-    // them there; Authorization is treated that way by name.
+    // them there; Authorization is treated that way by name. With publicNetworkOnly the headers
+    // already go to any URL a caller supplies, so they cannot be secrets and redirects keep working.
+    boolean customHeadersSensitive = !publicNetworkOnly;
     customHeaders.forEach((name, value) ->
-      httpGet.setHeader(new BasicHeader(name, value, true))
+      httpGet.setHeader(new BasicHeader(name, value, customHeadersSensitive))
     );
 
     if (auth != null) {
@@ -496,7 +498,9 @@ public class Loader {
     ) {
       if (response.getCode() >= 300) {
         EntityUtils.consumeQuietly(response.getEntity());
-        if (auth != null || !customHeaders.isEmpty()) {
+        if (
+          auth != null || (customHeadersSensitive && !customHeaders.isEmpty())
+        ) {
           checkRedirectNotBlocked(fileURI, response, context);
         }
         throw new IOException(
@@ -522,7 +526,9 @@ public class Loader {
   ) throws RedirectBlockedException {
     int code = response.getCode();
     Header location = response.getFirstHeader(HttpHeaders.LOCATION);
-    if (code < 300 || code >= 400 || location == null) {
+    boolean followable =
+      code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
+    if (!followable || location == null) {
       return;
     }
     List<URI> followed = context.getRedirectLocations().getAll();

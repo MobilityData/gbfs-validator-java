@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.apache.hc.client5.http.DnsResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +53,10 @@ public class PublicNetworkOnlyTest {
    * discovery file. Every other host, including 127.0.0.1, goes through the real check.
    */
   private static Loader loaderTrustingLocalhost() {
+    return loaderTrustingLocalhost(Collections.emptyMap());
+  }
+
+  private static Loader loaderTrustingLocalhost(Map<String, String> headers) {
     PublicAddressDnsResolver publicOnly = new PublicAddressDnsResolver();
     DnsResolver resolver = new DnsResolver() {
       @Override
@@ -67,7 +72,7 @@ public class PublicNetworkOnlyTest {
         return publicOnly.resolveCanonicalHostname(host);
       }
     };
-    return new Loader(50, 20, 5, 5, 4, Collections.emptyMap(), true, resolver);
+    return new Loader(50, 20, 5, 5, 4, headers, true, resolver);
   }
 
   private String url(String host, String path) {
@@ -290,6 +295,40 @@ public class PublicNetworkOnlyTest {
       verify(0, getRequestedFor(anyUrl()));
     } finally {
       trusting.close();
+    }
+  }
+
+  @Test
+  void customHeadersDoNotBlockRedirectsToAnotherOrigin() throws IOException {
+    WireMockServer other = new WireMockServer(wireMockConfig().dynamicPort());
+    other.start();
+    Loader trusting = loaderTrustingLocalhost(
+      Map.of("Et-Client-Name", "validator")
+    );
+    try {
+      String target = "http://localhost:" + other.port() + "/gbfs.json";
+      stubFor(
+        get("/gbfs.json")
+          .willReturn(
+            aResponse().withStatus(302).withHeader("Location", target)
+          )
+      );
+      other.stubFor(
+        get("/gbfs.json")
+          .willReturn(
+            aResponse()
+              .withBody("{\"version\": \"3.0\", \"data\": {\"feeds\": []}}")
+          )
+      );
+      List<LoadedFile> files = trusting.load(url("localhost", "/gbfs.json"));
+      assertTrue(files.get(0).loaderErrors().isEmpty());
+      other.verify(
+        getRequestedFor(urlEqualTo("/gbfs.json"))
+          .withHeader("Et-Client-Name", equalTo("validator"))
+      );
+    } finally {
+      trusting.close();
+      other.stop();
     }
   }
 }
