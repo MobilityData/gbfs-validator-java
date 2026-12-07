@@ -18,6 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth;
 
 /** Loader with publicNetworkOnly, as the HTTP API uses it: no local files, no private networks. */
 public class PublicNetworkOnlyTest {
@@ -44,6 +45,33 @@ public class PublicNetworkOnlyTest {
   void tearDown() throws IOException {
     wireMockServer.stop();
     loader.close();
+  }
+
+  /**
+   * A publicNetworkOnly loader that treats "localhost" as public, so the test server can serve the
+   * discovery file. Every other host, including 127.0.0.1, goes through the real check.
+   */
+  private static Loader loaderTrustingLocalhost() {
+    PublicAddressDnsResolver publicOnly = new PublicAddressDnsResolver();
+    DnsResolver resolver = new DnsResolver() {
+      @Override
+      public InetAddress[] resolve(String host) throws UnknownHostException {
+        return "localhost".equals(host)
+          ? new InetAddress[] { InetAddress.getLoopbackAddress() }
+          : publicOnly.resolve(host);
+      }
+
+      @Override
+      public String resolveCanonicalHostname(String host)
+        throws UnknownHostException {
+        return publicOnly.resolveCanonicalHostname(host);
+      }
+    };
+    return new Loader(50, 20, 5, 5, 4, Collections.emptyMap(), true, resolver);
+  }
+
+  private String url(String host, String path) {
+    return "http://" + host + ":" + wireMockServer.port() + path;
   }
 
   private static LoaderError onlyError(List<LoadedFile> files) {
@@ -175,6 +203,93 @@ public class PublicNetworkOnlyTest {
         PublicAddressDnsResolver.isPublic(InetAddress.getByName(address)),
         address
       );
+    }
+  }
+
+  @Test
+  void privateFeedUrlsListedInTheDiscoveryFileAreRejected() throws IOException {
+    stubFor(
+      get("/gbfs.json")
+        .willReturn(
+          aResponse()
+            .withBody(
+              "{\"version\": \"3.0\", \"data\": {\"feeds\": [" +
+              "{\"name\": \"system_information\", \"url\": \"" +
+              url("127.0.0.1", "/system_information.json") +
+              "\"}]}}"
+            )
+        )
+    );
+    Loader trusting = loaderTrustingLocalhost();
+    try {
+      List<LoadedFile> files = trusting.load(url("localhost", "/gbfs.json"));
+      assertEquals(2, files.size());
+      assertTrue(files.get(0).loaderErrors().isEmpty());
+      LoaderError error = files.get(1).loaderErrors().get(0);
+      assertEquals("CONNECTION_ERROR", error.error());
+      assertTrue(
+        error.message().contains("non-public address"),
+        error.message()
+      );
+      verify(0, getRequestedFor(urlEqualTo("/system_information.json")));
+    } finally {
+      trusting.close();
+    }
+  }
+
+  @Test
+  void privateRedirectTargetsAreRejected() throws IOException {
+    stubFor(
+      get("/gbfs.json")
+        .willReturn(
+          aResponse()
+            .withStatus(302)
+            .withHeader("Location", url("127.0.0.1", "/final.json"))
+        )
+    );
+    Loader trusting = loaderTrustingLocalhost();
+    try {
+      LoaderError error = onlyError(
+        trusting.load(url("localhost", "/gbfs.json"))
+      );
+      assertEquals("CONNECTION_ERROR", error.error());
+      assertTrue(
+        error.message().contains("non-public address"),
+        error.message()
+      );
+      verify(0, getRequestedFor(urlEqualTo("/final.json")));
+    } finally {
+      trusting.close();
+    }
+  }
+
+  @Test
+  void privateOAuthTokenUrlsAreRejected() throws IOException {
+    Loader trusting = loaderTrustingLocalhost();
+    try {
+      LoaderError error = onlyError(
+        trusting.load(
+          url("localhost", "/gbfs.json"),
+          new OAuthClientCredentialsGrantAuth(
+            "client",
+            "secret",
+            url("127.0.0.1", "/token")
+          )
+        )
+      );
+      assertEquals("CONNECTION_ERROR", error.error());
+      assertTrue(
+        error.message().contains("OAuth token fetch failed"),
+        error.message()
+      );
+      assertTrue(
+        error.message().contains("non-public address"),
+        error.message()
+      );
+      verify(0, postRequestedFor(anyUrl()));
+      verify(0, getRequestedFor(anyUrl()));
+    } finally {
+      trusting.close();
     }
   }
 }

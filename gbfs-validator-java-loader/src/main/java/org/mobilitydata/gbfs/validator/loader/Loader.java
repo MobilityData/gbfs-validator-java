@@ -38,6 +38,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -46,10 +47,13 @@ import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.protocol.HttpClientContext;
+import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.http.ParseException;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.apache.hc.core5.http.io.entity.StringEntity;
+import org.apache.hc.core5.http.message.BasicHeader;
 import org.apache.hc.core5.util.Timeout;
 import org.json.JSONObject;
 import org.json.JSONTokener;
@@ -57,6 +61,8 @@ import org.mobilitydata.gbfs.validator.loader.auth.Authentication;
 import org.mobilitydata.gbfs.validator.loader.auth.BasicAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Loads GBFS (General Bikeshare Feed Specification) files from HTTP/HTTPS URLs or local file system.
@@ -65,10 +71,24 @@ import org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAu
  */
 public class Loader {
 
+  private static final Logger LOGGER = LoggerFactory.getLogger(Loader.class);
+
+  /**
+   * Thrown when a redirect is not followed because the request carries credentials or custom
+   * headers, which are only sent to the origin they were set for.
+   */
+  private static final class RedirectBlockedException extends IOException {
+
+    RedirectBlockedException(String message) {
+      super(message);
+    }
+  }
+
   private final CloseableHttpClient httpClient;
   private final ExecutorService executorService;
   private final Map<String, String> customHeaders;
   private final boolean publicNetworkOnly;
+  private final RequestConfig tokenRequestConfig;
 
   private String getFileName(URI uri) {
     String path = uri.getPath();
@@ -123,7 +143,8 @@ public class Loader {
    * @param connectTimeoutSeconds connection timeout in seconds
    * @param responseTimeoutSeconds response timeout in seconds
    * @param threadPoolSize number of threads for parallel loading
-   * @param customHeaders custom HTTP headers to include in all requests
+   * @param customHeaders custom HTTP headers to include in all requests. Like credentials, they
+   *     are only sent to the requested origin: a redirect to another origin is not followed.
    * @param publicNetworkOnly when true, only http(s) URLs on public internet addresses are
    *     loaded: local files and hosts resolving to private, loopback or link-local addresses
    *     are rejected, including feed URLs listed in the discovery file and redirect targets.
@@ -138,6 +159,29 @@ public class Loader {
     Map<String, String> customHeaders,
     boolean publicNetworkOnly
   ) {
+    this(
+      maxTotalConnections,
+      maxConnectionsPerRoute,
+      connectTimeoutSeconds,
+      responseTimeoutSeconds,
+      threadPoolSize,
+      customHeaders,
+      publicNetworkOnly,
+      new PublicAddressDnsResolver()
+    );
+  }
+
+  /** Lets tests replace the resolver used when publicNetworkOnly is true. */
+  Loader(
+    int maxTotalConnections,
+    int maxConnectionsPerRoute,
+    int connectTimeoutSeconds,
+    int responseTimeoutSeconds,
+    int threadPoolSize,
+    Map<String, String> customHeaders,
+    boolean publicNetworkOnly,
+    DnsResolver publicNetworkResolver
+  ) {
     this.customHeaders =
       customHeaders != null ? customHeaders : new HashMap<>();
     this.publicNetworkOnly = publicNetworkOnly;
@@ -148,7 +192,7 @@ public class Loader {
         .setMaxConnTotal(maxTotalConnections)
         .setMaxConnPerRoute(maxConnectionsPerRoute);
     if (publicNetworkOnly) {
-      connectionManagerBuilder.setDnsResolver(new PublicAddressDnsResolver());
+      connectionManagerBuilder.setDnsResolver(publicNetworkResolver);
     }
     PoolingHttpClientConnectionManager connectionManager =
       connectionManagerBuilder.build();
@@ -158,6 +202,10 @@ public class Loader {
       .setConnectTimeout(Timeout.of(connectTimeoutSeconds, TimeUnit.SECONDS))
       .setResponseTimeout(Timeout.of(responseTimeoutSeconds, TimeUnit.SECONDS))
       .build();
+    // A redirect of the token POST would resend the client secret in the body to the new location
+    // (307/308), so a token endpoint has to answer directly.
+    tokenRequestConfig =
+      RequestConfig.copy(requestConfig).setRedirectsEnabled(false).build();
 
     httpClient =
       HttpClients
@@ -368,6 +416,10 @@ public class Loader {
       try {
         InputStream stream = getHTTPInputStream(fileURI, auth);
         return new LoadedFile(fileName, url, stream, null, new ArrayList<>());
+      } catch (RedirectBlockedException e) {
+        List<LoaderError> errors = new ArrayList<>();
+        errors.add(new LoaderError("REDIRECT_BLOCKED", e.getMessage()));
+        return new LoadedFile(fileName, url, null, null, errors);
       } catch (IOException e) {
         List<LoaderError> errors = new ArrayList<>();
         errors.add(new LoaderError("CONNECTION_ERROR", e.getMessage()));
@@ -398,7 +450,11 @@ public class Loader {
     throws IOException, ParseException {
     HttpGet httpGet = new HttpGet(fileURI);
 
-    customHeaders.forEach(httpGet::setHeader);
+    // Sensitive headers make HttpClient refuse redirects to another origin instead of forwarding
+    // them there; Authorization is treated that way by name.
+    customHeaders.forEach((name, value) ->
+      httpGet.setHeader(new BasicHeader(name, value, true))
+    );
 
     if (auth != null) {
       if (auth instanceof BasicAuth basicAuth) {
@@ -434,9 +490,15 @@ public class Loader {
       }
     }
 
-    try (CloseableHttpResponse response = httpClient.execute(httpGet)) {
+    HttpClientContext context = HttpClientContext.create();
+    try (
+      CloseableHttpResponse response = httpClient.execute(httpGet, context)
+    ) {
       if (response.getCode() >= 300) {
         EntityUtils.consumeQuietly(response.getEntity());
+        if (auth != null || !customHeaders.isEmpty()) {
+          checkRedirectNotBlocked(fileURI, response, context);
+        }
         throw new IOException(
           "HTTP error fetching file: " +
           response.getCode() +
@@ -449,12 +511,68 @@ public class Loader {
     }
   }
 
+  /**
+   * Throws RedirectBlockedException when the response is a redirect to another origin, which
+   * HttpClient did not follow because the request carries credentials or custom headers.
+   */
+  private static void checkRedirectNotBlocked(
+    URI requestURI,
+    CloseableHttpResponse response,
+    HttpClientContext context
+  ) throws RedirectBlockedException {
+    int code = response.getCode();
+    Header location = response.getFirstHeader(HttpHeaders.LOCATION);
+    if (code < 300 || code >= 400 || location == null) {
+      return;
+    }
+    List<URI> followed = context.getRedirectLocations().getAll();
+    URI current = followed.isEmpty()
+      ? requestURI
+      : followed.get(followed.size() - 1);
+    URI target;
+    try {
+      target = current.resolve(location.getValue());
+    } catch (IllegalArgumentException e) {
+      return;
+    }
+    String from = origin(current);
+    String to = origin(target);
+    if (from.equalsIgnoreCase(to)) {
+      return;
+    }
+    LOGGER.warn(
+      "Redirect from {} to {} not followed: credentials and custom headers are only sent to the requested origin",
+      from,
+      to
+    );
+    throw new RedirectBlockedException(
+      "HTTP " +
+      code +
+      " redirect from " +
+      from +
+      " to " +
+      to +
+      " was not followed: credentials and custom headers are only sent to the requested origin. " +
+      "Use the final URL as the feed URL."
+    );
+  }
+
+  /** Scheme, host and port only, so paths and query strings, which may carry tokens, are not exposed. */
+  private static String origin(URI uri) {
+    int port = uri.getPort();
+    if (port == -1) {
+      port = "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+    return uri.getScheme() + "://" + uri.getHost() + ":" + port;
+  }
+
   private String fetchOAuthToken(
     String tokenUrl,
     String clientId,
     String clientSecret
   ) throws IOException, ParseException {
     HttpPost tokenRequest = new HttpPost(tokenUrl);
+    tokenRequest.setConfig(tokenRequestConfig);
     tokenRequest.setHeader("Content-Type", "application/x-www-form-urlencoded");
     String body =
       "grant_type=client_credentials&client_id=" +

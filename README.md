@@ -91,6 +91,10 @@ or the environment variable `LOADER_PUBLICNETWORKONLY=false`. Keep it on for any
 
 The CLI and the `Loader` class used as a library are not affected: `new Loader()` still loads any URL or local file.
 
+### Redirects and credentials
+
+Credentials and custom headers (`loader.http.headers`) are only sent to the requested origin. A redirect to another origin (host, port or scheme) is not followed for such requests and is reported as a `REDIRECT_BLOCKED` system error naming both origins. Use the final URL as the feed URL instead. This also applies to the `Loader` class used as a library.
+
 ## Releasing
 
 The recommended way to release is via the repository's [Releases](https://github.com/MobilityData/gbfs-validator-java/releases) page. 
