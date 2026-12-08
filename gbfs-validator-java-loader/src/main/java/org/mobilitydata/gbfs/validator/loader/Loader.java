@@ -276,7 +276,8 @@ public class Loader {
       )
     );
 
-    if (version.matches("^3\\.\\d")) {
+    // Match release candidates too ("3.2-RC", "3.1-RC3"): String.matches needs the whole string to match
+    if (version.matches("^3\\.\\d+(-RC\\d*)?$")) {
       loadedFiles.addAll(
         getV3Files(discoveryFileJson, loadedFiles.get(0), auth)
       );

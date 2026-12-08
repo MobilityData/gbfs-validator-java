@@ -364,62 +364,129 @@ class GbfsJsonValidatorTest {
   }
 
   @Test
-  void testSuccessfulV3_1RC3Validation() {
+  void testSuccessfulV3_1Validation() {
     GbfsJsonValidator validator = new GbfsJsonValidator();
 
     Map<String, InputStream> deliveryMap = new HashMap<>();
-    deliveryMap.put("gbfs", getFixture("fixtures/v3.1-RC3/gbfs.json"));
+    deliveryMap.put("gbfs", getFixture("fixtures/v3.1/gbfs.json"));
     deliveryMap.put(
       "gbfs_versions",
-      getFixture("fixtures/v3.1-RC3/gbfs_versions.json")
+      getFixture("fixtures/v3.1/gbfs_versions.json")
     );
     deliveryMap.put(
       "system_information",
-      getFixture("fixtures/v3.1-RC3/system_information.json")
+      getFixture("fixtures/v3.1/system_information.json")
     );
     deliveryMap.put(
       "vehicle_types",
-      getFixture("fixtures/v3.1-RC3/vehicle_types.json")
+      getFixture("fixtures/v3.1/vehicle_types.json")
     );
     deliveryMap.put(
       "station_information",
-      getFixture("fixtures/v3.1-RC3/station_information.json")
+      getFixture("fixtures/v3.1/station_information.json")
     );
     deliveryMap.put(
       "station_status",
-      getFixture("fixtures/v3.1-RC3/station_status.json")
+      getFixture("fixtures/v3.1/station_status.json")
     );
     deliveryMap.put(
       "vehicle_status",
-      getFixture("fixtures/v3.1-RC3/vehicle_status.json")
+      getFixture("fixtures/v3.1/vehicle_status.json")
     );
-    deliveryMap.put("manifest", getFixture("fixtures/v3.1-RC3/manifest.json"));
+    deliveryMap.put("manifest", getFixture("fixtures/v3.1/manifest.json"));
     deliveryMap.put(
       "system_regions",
-      getFixture("fixtures/v3.1-RC3/system_regions.json")
+      getFixture("fixtures/v3.1/system_regions.json")
     );
     deliveryMap.put(
       "system_pricing_plans",
-      getFixture("fixtures/v3.1-RC3/system_pricing_plans.json")
+      getFixture("fixtures/v3.1/system_pricing_plans.json")
     );
     deliveryMap.put(
       "system_alerts",
-      getFixture("fixtures/v3.1-RC3/system_alerts.json")
+      getFixture("fixtures/v3.1/system_alerts.json")
     );
     deliveryMap.put(
       "geofencing_zones",
-      getFixture("fixtures/v3.1-RC3/geofencing_zones.json")
+      getFixture("fixtures/v3.1/geofencing_zones.json")
     );
     deliveryMap.put(
       "vehicle_availability",
-      getFixture("fixtures/v3.1-RC3/vehicle_availability.json")
+      getFixture("fixtures/v3.1/vehicle_availability.json")
     );
 
     ValidationResult result = validator.validate(deliveryMap);
 
-    printErrors("3.1-RC3", result);
+    printErrors("3.1", result);
 
-    Assertions.assertEquals("3.1-RC3", result.summary().version());
+    Assertions.assertEquals("3.1", result.summary().version());
+    Assertions.assertEquals(0, result.summary().errorsCount());
+    Assertions.assertTrue(result.files().get("manifest").exists());
+    Assertions.assertEquals(0, result.files().get("manifest").errorsCount());
+    Assertions.assertTrue(result.files().get("vehicle_availability").exists());
+    Assertions.assertEquals(
+      0,
+      result.files().get("vehicle_availability").errorsCount()
+    );
+  }
+
+  @Test
+  void testSuccessfulV3_2RCValidation() {
+    GbfsJsonValidator validator = new GbfsJsonValidator();
+
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    deliveryMap.put("gbfs", getFixture("fixtures/v3.2-RC/gbfs.json"));
+    deliveryMap.put(
+      "gbfs_versions",
+      getFixture("fixtures/v3.2-RC/gbfs_versions.json")
+    );
+    deliveryMap.put(
+      "system_information",
+      getFixture("fixtures/v3.2-RC/system_information.json")
+    );
+    deliveryMap.put(
+      "vehicle_types",
+      getFixture("fixtures/v3.2-RC/vehicle_types.json")
+    );
+    deliveryMap.put(
+      "station_information",
+      getFixture("fixtures/v3.2-RC/station_information.json")
+    );
+    deliveryMap.put(
+      "station_status",
+      getFixture("fixtures/v3.2-RC/station_status.json")
+    );
+    deliveryMap.put(
+      "vehicle_status",
+      getFixture("fixtures/v3.2-RC/vehicle_status.json")
+    );
+    deliveryMap.put("manifest", getFixture("fixtures/v3.2-RC/manifest.json"));
+    deliveryMap.put(
+      "system_regions",
+      getFixture("fixtures/v3.2-RC/system_regions.json")
+    );
+    deliveryMap.put(
+      "system_pricing_plans",
+      getFixture("fixtures/v3.2-RC/system_pricing_plans.json")
+    );
+    deliveryMap.put(
+      "system_alerts",
+      getFixture("fixtures/v3.2-RC/system_alerts.json")
+    );
+    deliveryMap.put(
+      "geofencing_zones",
+      getFixture("fixtures/v3.2-RC/geofencing_zones.json")
+    );
+    deliveryMap.put(
+      "vehicle_availability",
+      getFixture("fixtures/v3.2-RC/vehicle_availability.json")
+    );
+
+    ValidationResult result = validator.validate(deliveryMap);
+
+    printErrors("3.2-RC", result);
+
+    Assertions.assertEquals("3.2-RC", result.summary().version());
     Assertions.assertEquals(0, result.summary().errorsCount());
     Assertions.assertTrue(result.files().get("manifest").exists());
     Assertions.assertEquals(0, result.files().get("manifest").errorsCount());
