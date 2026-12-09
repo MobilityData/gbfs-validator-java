@@ -70,6 +70,7 @@ List of additional rules:
 * `NoInvalidReferenceToRegionInStationInformation`
 * `NoInvalidReferenceToStation`
 * `NoInvalidReferenceToVehicleTypesInStationStatus`
+* `NoMissingDefaultPricingPlanIdWhenSystemPricingPlansExist`
 * `NoMissingVehicleTypesAvailableWhenVehicleTypesExists`
 * `NoMissingOrInvalidVehicleTypeIdInVehicleStatusWhenVehicleTypesExist`
 * `NoMissingCurrentRangeMetersInVehicleStatusForMotorizedVehicles`
