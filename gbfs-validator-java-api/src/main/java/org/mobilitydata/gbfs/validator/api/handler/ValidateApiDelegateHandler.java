@@ -315,9 +315,14 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
 
       apiFile.setSystemErrors(combinedApiSystemErrors);
 
+      // The discovery file itself has no language, but a feed listed under a
+      // language (pre-v3 feeds list gbfs.json under each one) does.
       if (
-        loadedFile.fileName().equals("gbfs.json") ||
-        loadedFile.fileName().equals("gbfs")
+        language == null &&
+        (
+          loadedFile.fileName().equals("gbfs.json") ||
+          loadedFile.fileName().equals("gbfs")
+        )
       ) {
         apiFile.setLanguage(null);
       } else {
