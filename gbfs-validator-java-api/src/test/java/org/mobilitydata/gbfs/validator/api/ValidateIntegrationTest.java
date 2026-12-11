@@ -82,6 +82,69 @@ public class ValidateIntegrationTest {
       testFeedDir.resolve("system_information.json").toAbsolutePath()
     );
     Files.writeString(testFeedDir.resolve("gbfs.json"), gbfsJson);
+
+    // A pre-v3 discovery file that lists itself under each language
+    Path multiLanguageGbfs = testFeedDir.resolve("multi-language-gbfs.json");
+    Files.writeString(
+      multiLanguageGbfs,
+      String.format(
+        """
+        {
+          "last_updated": 1609459200,
+          "ttl": 0,
+          "version": "2.2",
+          "data": {
+            "en": {
+              "feeds": [
+                { "name": "gbfs", "url": "file://%1$s" },
+                { "name": "system_information", "url": "file://%2$s" }
+              ]
+            },
+            "fr": {
+              "feeds": [
+                { "name": "gbfs", "url": "file://%1$s" },
+                { "name": "system_information", "url": "file://%2$s" }
+              ]
+            }
+          }
+        }
+        """,
+        multiLanguageGbfs.toAbsolutePath(),
+        testFeedDir.resolve("system_information.json").toAbsolutePath()
+      )
+    );
+  }
+
+  @Test
+  void testValidate_GbfsListedUnderEachLanguage_KeepsItsLanguage()
+    throws Exception {
+    ValidatePostRequest request = new ValidatePostRequest();
+    request.setFeedUrl(
+      "file://" +
+      testFeedDir.resolve("multi-language-gbfs.json").toAbsolutePath()
+    );
+
+    mockMvc
+      .perform(
+        post("/validate")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(objectMapper.writeValueAsString(request))
+      )
+      .andExpect(status().isOk())
+      .andExpect(
+        jsonPath("$.summary.files[?(@.name == 'gbfs' && @.language == 'en')]")
+          .exists()
+      )
+      .andExpect(
+        jsonPath("$.summary.files[?(@.name == 'gbfs' && @.language == 'fr')]")
+          .exists()
+      )
+      .andExpect(
+        jsonPath(
+          "$.summary.files[?(@.name == 'system_information' && @.language == 'fr')]"
+        )
+          .exists()
+      );
   }
 
   @Test
