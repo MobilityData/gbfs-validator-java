@@ -2,10 +2,24 @@ openapi: 3.0.0
 info:
   title: GBFS Validator API
   version: "0.1"
+  description: |
+    API for validating [GBFS](https://gbfs.org/) (General Bikeshare Feed Specification) feeds. See the
+    [GBFS specification](https://github.com/MobilityData/gbfs) for the rules feeds are checked against.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+tags:
+  - name: validation
+    description: Validate GBFS feeds against the GBFS specification
 paths:
   /validate:
     post:
       summary: Validate GBFS feed
+      description: |
+        Validate a GBFS feed. Provide the URL of the feed's auto-discovery file (`gbfs.json`) and, if the feed
+        requires it, authentication details. Returns the validation result for every file in the feed.
+      tags:
+        - validation
       requestBody:
         $ref: '#/components/requestBodies/ValidateRequestBody'
       responses:
@@ -47,6 +61,9 @@ components:
                     basicAuth: '#/components/schemas/BasicAuth'
                     bearerToken: '#/components/schemas/BearerTokenAuth'
                     oauthClientCredentialsGrant: '#/components/schemas/OAuthClientCredentialsGrantAuth'
+          # Request example without auth, so "Try it out" in Swagger UI works as is for a public feed.
+          example:
+            feedUrl: "https://gbfs.lyft.com/gbfs/2.3/bay/gbfs.json"
 
   schemas:
     BasicAuth:

@@ -77,7 +77,9 @@ List of additional rules:
 
 ## HTTP API
 
-The `gbfs-validator-java-api` module runs the validator as an HTTP service.
+The `gbfs-validator-java-api` module runs the validator as an HTTP service. Its contract is defined in [`openapi.yaml`](gbfs-validator-java-api/src/main/resources/public/openapi.yaml), which the server code is generated from.
+
+The API reference for MobilityData's hosted instance is published at https://mobilitydata.github.io/gbfs-validator-java/. The [API docs workflow](.github/workflows/api-docs.yml) builds it from `openapi.yaml` and [`docs/api/openapi-overlay.yaml`](docs/api/openapi-overlay.yaml), which adds the hosted servers, terms of service and contact, each time either file changes on `master`.
 
 ### Private networks and local files
 
