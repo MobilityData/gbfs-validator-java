@@ -70,6 +70,13 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
     ValidateApiDelegateHandler.class
   );
 
+  private static final List<String> SUPPORTED_AUTH_TYPES = List.of(
+    "basicAuth",
+    "bearerToken",
+    "oauthClientCredentialsGrant",
+    "customHeaders"
+  );
+
   private final Loader loader;
   private final VersionProvider versionProvider;
 
@@ -201,54 +208,87 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
     }
   }
 
+  /**
+   * Maps the request's auth object to loader authentication, or null when the request has none.
+   *
+   * @throws ResponseStatusException with status 400 when authType is missing or unsupported, or
+   *     the credentials for it are incomplete or invalid, so they are never silently ignored
+   */
   private static Authentication getAuthentication(
     ValidatePostRequest validatePostRequest
   ) {
-    Authentication loaderAuth = null;
     ValidatePostRequestAuth apiAuth = validatePostRequest.getAuth();
+    if (apiAuth == null) {
+      return null;
+    }
 
-    if (apiAuth != null) {
-      String authType = apiAuth.getAuthType();
-      if ("basicAuth".equals(authType)) {
-        if (apiAuth.getUsername() != null && apiAuth.getPassword() != null) {
-          loaderAuth =
-            new org.mobilitydata.gbfs.validator.loader.auth.BasicAuth(
-              apiAuth.getUsername(),
-              apiAuth.getPassword()
-            );
-        }
-      } else if ("bearerToken".equals(authType)) {
-        if (apiAuth.getToken() != null) {
-          loaderAuth =
-            new org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth(
-              apiAuth.getToken()
-            );
-        }
-      } else if ("oauthClientCredentialsGrant".equals(authType)) {
-        if (
-          apiAuth.getClientId() != null &&
-          apiAuth.getClientSecret() != null &&
-          apiAuth.getTokenUrl() != null
-        ) {
-          loaderAuth =
-            new org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth(
-              apiAuth.getClientId(),
-              apiAuth.getClientSecret(),
-              apiAuth.getTokenUrl()
-            );
-        }
-      } else if ("customHeaders".equals(authType)) {
-        loaderAuth = getCustomHeadersAuthentication(apiAuth.getHeaders());
+    String authType = apiAuth.getAuthType();
+    if (authType == null || authType.isBlank()) {
+      throw badRequest(
+        "auth.authType is required: one of " + SUPPORTED_AUTH_TYPES
+      );
+    }
+    return switch (authType) {
+      case "basicAuth" -> {
+        requireFields(authType, apiAuth.getUsername(), apiAuth.getPassword());
+        yield new org.mobilitydata.gbfs.validator.loader.auth.BasicAuth(
+          apiAuth.getUsername(),
+          apiAuth.getPassword()
+        );
+      }
+      case "bearerToken" -> {
+        requireFields(authType, apiAuth.getToken());
+        yield new org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth(
+          apiAuth.getToken()
+        );
+      }
+      case "oauthClientCredentialsGrant" -> {
+        requireFields(
+          authType,
+          apiAuth.getClientId(),
+          apiAuth.getClientSecret(),
+          apiAuth.getTokenUrl()
+        );
+        yield new org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth(
+          apiAuth.getClientId(),
+          apiAuth.getClientSecret(),
+          apiAuth.getTokenUrl()
+        );
+      }
+      case "customHeaders" -> getCustomHeadersAuthentication(
+        apiAuth.getHeaders()
+      );
+      default -> throw badRequest(
+        "Unsupported auth.authType: " +
+        authType +
+        ". Expected one of " +
+        SUPPORTED_AUTH_TYPES
+      );
+    };
+  }
+
+  private static void requireFields(String authType, String... values) {
+    for (String value : values) {
+      if (value == null) {
+        throw badRequest(
+          "Incomplete credentials for auth.authType " +
+          authType +
+          ", see the API specification for its required fields"
+        );
       }
     }
-    return loaderAuth;
+  }
+
+  private static ResponseStatusException badRequest(String reason) {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
   }
 
   /**
    * Maps the request's custom headers to loader authentication. Entries without a key, such as
-   * unused rows of a form, are skipped; when none remain, no authentication is used.
+   * unused rows of a form, are skipped, but at least one header must remain.
    *
-   * @throws ResponseStatusException with status 400 when a header name or value is invalid
+   * @throws ResponseStatusException with status 400 when no header remains, or a header name or
+   *     value is invalid
    */
   private static Authentication getCustomHeadersAuthentication(
     List<HttpHeader> apiHeaders
@@ -265,13 +305,10 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
         }
       }
     }
-    if (headers.isEmpty()) {
-      return null;
-    }
     try {
       return new CustomHeadersAuth(headers);
     } catch (IllegalArgumentException e) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+      throw badRequest(e.getMessage());
     }
   }
 

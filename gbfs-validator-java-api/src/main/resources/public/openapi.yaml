@@ -53,7 +53,8 @@ components:
               auth:
                 description: |
                   Credentials for a protected feed. authType selects the kind: basicAuth,
-                  bearerToken, oauthClientCredentialsGrant or customHeaders.
+                  bearerToken, oauthClientCredentialsGrant or customHeaders. A missing or
+                  unsupported authType, or missing fields for it, is rejected with status 400.
                 # No discriminator: the generated Jackson subtype mapping rejects these authType
                 # values, because the generated schema classes do not extend the auth class.
                 oneOf:
@@ -113,8 +114,8 @@ components:
       description: |
         Arbitrary HTTP headers sent with every feed request, for example an API key header.
         Like other credentials, they are only sent to the requested origin: a redirect to
-        another origin is not followed. Entries whose key is empty are ignored. Host and other
-        connection headers are not allowed.
+        another origin is not followed. Entries whose key is empty are ignored, but at least
+        one header must remain. Host and other connection headers are not allowed.
       properties:
         authType:
           type: string

@@ -102,7 +102,9 @@ Custom headers cover feeds that expect an API key or another header of their own
       }
     }
 
-Entries whose key is empty are skipped. A header name that is not valid, a value with a line break, or a header the HTTP client manages itself (such as `Host` or `Content-Length`) is rejected with status 400.
+Entries whose key is empty are skipped, but at least one header must remain. A header name that is not valid, a value with a line break, or a header the HTTP client manages itself (such as `Host` or `Content-Length`) is rejected with status 400.
+
+An `auth` object with a missing or unsupported `authType`, or without the fields its type needs, is rejected with status 400 rather than ignored.
 
 With the CLI, pass `--auth-type HEADERS` and one `-H "Name: value"` (or `--header`) per header:
 

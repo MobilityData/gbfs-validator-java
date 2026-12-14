@@ -1,5 +1,7 @@
 package org.mobilitydata.gbfs.validator.api;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -267,6 +270,41 @@ public class ValidateIntegrationTest {
         )
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.summary.files").isNotEmpty());
+    }
+  }
+
+  @Test
+  void testValidate_MalformedAuth_BadRequest() throws Exception {
+    String feedUrl =
+      "file://" + testFeedDir.resolve("gbfs.json").toAbsolutePath();
+    Map<String, String> reasonByAuth = Map.of(
+      "{\"authType\": \"bearerTokne\", \"token\": \"secret\"}",
+      "Unsupported auth.authType: bearerTokne",
+      "{\"token\": \"secret\"}",
+      "auth.authType is required",
+      "{\"authType\": \"basicAuth\", \"username\": \"user\"}",
+      "Incomplete credentials for auth.authType basicAuth",
+      "{\"authType\": \"oauthClientCredentialsGrant\", \"clientId\": \"id\", \"clientSecret\": \"secret\"}",
+      "Incomplete credentials for auth.authType oauthClientCredentialsGrant",
+      "{\"authType\": \"customHeaders\", \"headers\": [{\"key\": \"\", \"value\": \"\"}]}",
+      "at least one header"
+    );
+    for (Map.Entry<String, String> entry : reasonByAuth.entrySet()) {
+      mockMvc
+        .perform(
+          post("/validate")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+              "{\"feedUrl\": \"" +
+              feedUrl +
+              "\", \"auth\": " +
+              entry.getKey() +
+              "}"
+            )
+        )
+        .andExpect(status().isBadRequest())
+        .andExpect(status().reason(containsString(entry.getValue())))
+        .andExpect(status().reason(not(containsString("secret"))));
     }
   }
 }
