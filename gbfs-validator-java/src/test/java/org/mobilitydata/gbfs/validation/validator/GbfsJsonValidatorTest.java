@@ -531,6 +531,40 @@ class GbfsJsonValidatorTest {
   }
 
   @Test
+  void testDuplicateKeyFileIsReportedAndOtherFilesAreValidated() {
+    GbfsJsonValidator validator = new GbfsJsonValidator();
+
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    deliveryMap.put("gbfs", getFixture("fixtures/v3.0/gbfs.json"));
+    deliveryMap.put(
+      "system_information",
+      new ByteArrayInputStream(
+        "{\"ttl\": 0, \"ttl\": 1}".getBytes(StandardCharsets.UTF_8)
+      )
+    );
+    deliveryMap.put(
+      "vehicle_types",
+      getFixture("fixtures/v3.0/vehicle_types.json")
+    );
+
+    ValidationResult result = validator.validate(deliveryMap);
+
+    FileValidationResult systemInformation = result
+      .files()
+      .get("system_information");
+    Assertions.assertEquals(
+      "PARSE_ERROR",
+      systemInformation.validatorErrors().get(0).error()
+    );
+    Assertions.assertTrue(
+      systemInformation.validatorErrors().get(0).message().contains("ttl")
+    );
+    Assertions.assertTrue(result.files().get("gbfs").exists());
+    Assertions.assertTrue(result.files().get("vehicle_types").exists());
+    Assertions.assertEquals("3.0", result.summary().version());
+  }
+
+  @Test
   void testMissingRequiredFile() {
     GbfsJsonValidator validator = new GbfsJsonValidator();
 

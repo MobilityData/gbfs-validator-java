@@ -90,9 +90,13 @@ public class GbfsJsonValidator implements GbfsValidator {
   @Override
   public ValidationResult validate(Map<String, InputStream> rawFeeds) {
     Map<String, ParsedFeedContainer> parsedFeedsMap = parseFeeds(rawFeeds);
+    // Files that could not be read or parsed have no JSONObject. They get a
+    // PARSE_ERROR or READ_ERROR result below, and Collectors.toMap does not
+    // accept null values, so they are left out of the map.
     Map<String, JSONObject> feedMap = parsedFeedsMap
       .entrySet()
       .stream()
+      .filter(entry -> entry.getValue().jsonObject() != null)
       .collect(
         Collectors.toMap(
           Map.Entry::getKey,
