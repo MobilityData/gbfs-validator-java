@@ -15,6 +15,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ValidationResult"
+        '400':
+          description: The feedUrl is missing or is not a valid URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestError"
 
 components:
   requestBodies:
@@ -104,6 +110,26 @@ components:
       required:
         - keyword
         - instancePath
+        - message
+
+    RequestError:
+      type: object
+      properties:
+        status:
+          type: integer
+          description: "HTTP status code."
+          example: 400
+        error:
+          type: string
+          description: "HTTP status reason."
+          example: Bad Request
+        message:
+          type: string
+          description: "Human-readable message describing why the request was rejected."
+          example: feedUrl is required
+      required:
+        - status
+        - error
         - message
 
     SystemError:

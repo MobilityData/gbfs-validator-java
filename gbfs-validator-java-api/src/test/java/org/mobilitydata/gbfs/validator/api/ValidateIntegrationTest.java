@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mobilitydata.gbfs.validator.api.handler.OpenApiGeneratorApplication;
 import org.mobilitydata.gbfs.validator.api.model.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -202,5 +204,40 @@ public class ValidateIntegrationTest {
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.summary").exists())
       .andExpect(jsonPath("$.summary.files").isNotEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "{}",
+      "{\"url\": \"https://example.com/gbfs.json\"}",
+      "{\"feedUrl\": null}",
+      "{\"feedUrl\": \"\"}",
+      "{\"feedUrl\": \"  \"}",
+    }
+  )
+  void testValidate_MissingFeedUrl_BadRequest(String body) throws Exception {
+    mockMvc
+      .perform(
+        post("/validate").contentType(MediaType.APPLICATION_JSON).content(body)
+      )
+      .andExpect(status().isBadRequest())
+      .andExpect(jsonPath("$.status").value(400))
+      .andExpect(jsonPath("$.error").value("Bad Request"))
+      .andExpect(jsonPath("$.message").value("feedUrl is required"));
+  }
+
+  @Test
+  void testValidate_MalformedFeedUrl_BadRequest() throws Exception {
+    mockMvc
+      .perform(
+        post("/validate")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("{\"feedUrl\": \"not a url\"}")
+      )
+      .andExpect(status().isBadRequest())
+      .andExpect(jsonPath("$.status").value(400))
+      .andExpect(jsonPath("$.error").value("Bad Request"))
+      .andExpect(jsonPath("$.message").value("feedUrl is not a valid URL"));
   }
 }

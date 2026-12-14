@@ -25,6 +25,8 @@ import com.google.common.collect.MultimapBuilder;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -49,8 +51,10 @@ import org.mobilitydata.gbfs.validator.loader.auth.Authentication;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Service implementation for GBFS validation API operations.
@@ -100,6 +104,7 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
    *
    * @param validatePostRequest the validation request containing feed URL and optional authentication
    * @return validation results with file-level errors and system errors
+   * @throws ResponseStatusException with status 400 if the feed URL is missing or malformed
    */
   @Override
   public ResponseEntity<org.mobilitydata.gbfs.validator.api.model.ValidationResult> validatePost(
@@ -109,6 +114,7 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
       "Received request for url: {}",
       validatePostRequest.getFeedUrl()
     );
+    checkFeedUrl(validatePostRequest.getFeedUrl());
     try {
       Authentication loaderAuth = getAuthentication(validatePostRequest);
 
@@ -171,6 +177,24 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
     } catch (IOException e) {
       logger.error("IOException during validation process", e);
       throw new RuntimeException(e);
+    }
+  }
+
+  private static void checkFeedUrl(String feedUrl) {
+    if (feedUrl == null || feedUrl.isBlank()) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "feedUrl is required"
+      );
+    }
+    try {
+      new URI(feedUrl);
+    } catch (URISyntaxException e) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "feedUrl is not a valid URL",
+        e
+      );
     }
   }
 
