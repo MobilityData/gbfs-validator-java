@@ -23,7 +23,8 @@ import java.util.List;
 public class VersionFactory {
 
   private static final List<String> SUPPORTED_VERSIONS_DESC = List.of(
-    "3.1-RC3",
+    "3.2-RC",
+    "3.1",
     "3.0",
     "2.3",
     "2.2",
@@ -51,8 +52,10 @@ public class VersionFactory {
         return new Version23();
       case "3.0":
         return new Version30();
-      case "3.1-RC3":
-        return new Version31RC3();
+      case "3.1":
+        return new Version31();
+      case "3.2-RC":
+        return new Version32RC();
       default:
         throw new UnsupportedOperationException("Version not implemented");
     }

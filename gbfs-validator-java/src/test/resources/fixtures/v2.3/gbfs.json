@@ -12,6 +12,10 @@
         {
           "name": "station_information",
           "url": "https://www.example.com/gbfs/1/en/station_information"
+        },
+        {
+          "name": "station_status",
+          "url": "https://www.example.com/gbfs/1/en/station_status"
         }
       ]
     },
@@ -24,6 +28,10 @@
         {
           "name": "station_information",
           "url": "https://www.example.com/gbfs/1/fr/station_information"
+        },
+        {
+          "name": "station_status",
+          "url": "https://www.example.com/gbfs/1/fr/station_status"
         }
       ]
     }

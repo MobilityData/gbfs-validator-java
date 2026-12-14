@@ -304,6 +304,44 @@ public class LoaderTest {
   }
 
   @Test
+  void testLoad_WithDiscoveryFileAndFeed_V3ReleaseCandidate()
+    throws IOException {
+    String discoveryUrl = "/gbfs-v3-rc.json";
+    String systemInfoUrl = "/system_information-v3-rc.json";
+
+    String discoveryContentWithFeed = String.format(
+      "{\"version\": \"3.2-RC\", \"data\": {\"feeds\": [{\"name\": \"system_information\", \"url\": \"%s%s\"}]}}",
+      getBaseUrl(),
+      systemInfoUrl
+    );
+
+    stubFor(
+      get(urlEqualTo(discoveryUrl))
+        .willReturn(
+          aResponse()
+            .withHeader("Content-Type", "application/json")
+            .withBody(discoveryContentWithFeed)
+        )
+    );
+    stubFor(
+      get(urlEqualTo(systemInfoUrl))
+        .willReturn(
+          aResponse()
+            .withHeader("Content-Type", "application/json")
+            .withBody(systemInformationJson)
+        )
+    );
+
+    List<LoadedFile> files = loader.load(getBaseUrl() + discoveryUrl);
+
+    assertEquals(2, files.size(), "Expected discovery file and one feed file");
+    assertTrue(
+      files.stream().anyMatch(f -> f.fileName().equals("system_information")),
+      "A 3.x release candidate discovery file should be read with the v3 layout"
+    );
+  }
+
+  @Test
   void testLoad_WithDiscoveryFileAndFeed_V3_WithAuth() throws IOException {
     String token = "test_token_v3";
     String expectedAuthHeader = "Bearer " + token;
