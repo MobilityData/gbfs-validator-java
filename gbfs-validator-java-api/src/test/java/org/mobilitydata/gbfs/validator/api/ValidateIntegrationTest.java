@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -239,5 +240,33 @@ public class ValidateIntegrationTest {
       .andExpect(jsonPath("$.status").value(400))
       .andExpect(jsonPath("$.error").value("Bad Request"))
       .andExpect(jsonPath("$.message").value("feedUrl is not a valid URL"));
+  }
+
+  /**
+   * Clients send authType as the discriminator value from the OpenAPI spec. Serializing the
+   * generated model with objectMapper, as the tests above do, does not, so these send raw JSON.
+   */
+  @Test
+  void testValidate_RawJsonAuthTypes_Accepted() throws Exception {
+    String feedUrl =
+      "file://" + testFeedDir.resolve("gbfs.json").toAbsolutePath();
+    List<String> auths = List.of(
+      "{\"authType\": \"basicAuth\", \"username\": \"user\", \"password\": \"pass\"}",
+      "{\"authType\": \"bearerToken\", \"token\": \"token123\"}",
+      "{\"authType\": \"oauthClientCredentialsGrant\", \"clientId\": \"id\", \"clientSecret\": \"secret\", \"tokenUrl\": \"https://auth.example.com/token\"}",
+      "{\"authType\": \"customHeaders\", \"headers\": [{\"key\": \"X-Api-Key\", \"value\": \"key\"}]}"
+    );
+    for (String auth : auths) {
+      mockMvc
+        .perform(
+          post("/validate")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+              "{\"feedUrl\": \"" + feedUrl + "\", \"auth\": " + auth + "}"
+            )
+        )
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.summary.files").isNotEmpty());
+    }
   }
 }

@@ -29,6 +29,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.mobilitydata.gbfs.validation.GbfsValidator;
@@ -40,6 +41,7 @@ import org.mobilitydata.gbfs.validation.model.ValidatorError;
 import org.mobilitydata.gbfs.validator.api.gen.ValidateApiDelegate;
 import org.mobilitydata.gbfs.validator.api.model.FileError;
 import org.mobilitydata.gbfs.validator.api.model.GbfsFile;
+import org.mobilitydata.gbfs.validator.api.model.HttpHeader;
 import org.mobilitydata.gbfs.validator.api.model.SystemError;
 import org.mobilitydata.gbfs.validator.api.model.ValidatePostRequest;
 import org.mobilitydata.gbfs.validator.api.model.ValidatePostRequestAuth;
@@ -48,6 +50,7 @@ import org.mobilitydata.gbfs.validator.loader.LoadedFile;
 import org.mobilitydata.gbfs.validator.loader.Loader;
 import org.mobilitydata.gbfs.validator.loader.LoaderError;
 import org.mobilitydata.gbfs.validator.loader.auth.Authentication;
+import org.mobilitydata.gbfs.validator.loader.auth.CustomHeadersAuth;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -234,9 +237,42 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
               apiAuth.getTokenUrl()
             );
         }
+      } else if ("customHeaders".equals(authType)) {
+        loaderAuth = getCustomHeadersAuthentication(apiAuth.getHeaders());
       }
     }
     return loaderAuth;
+  }
+
+  /**
+   * Maps the request's custom headers to loader authentication. Entries without a key, such as
+   * unused rows of a form, are skipped; when none remain, no authentication is used.
+   *
+   * @throws ResponseStatusException with status 400 when a header name or value is invalid
+   */
+  private static Authentication getCustomHeadersAuthentication(
+    List<HttpHeader> apiHeaders
+  ) {
+    Map<String, String> headers = new LinkedHashMap<>();
+    if (apiHeaders != null) {
+      for (HttpHeader header : apiHeaders) {
+        if (
+          header != null &&
+          header.getKey() != null &&
+          !header.getKey().isBlank()
+        ) {
+          headers.put(header.getKey().strip(), header.getValue());
+        }
+      }
+    }
+    if (headers.isEmpty()) {
+      return null;
+    }
+    try {
+      return new CustomHeadersAuth(headers);
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
   }
 
   private org.mobilitydata.gbfs.validator.api.model.ValidationResult mergeValidationResults(

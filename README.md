@@ -81,6 +81,35 @@ The `gbfs-validator-java-api` module runs the validator as an HTTP service. Its 
 
 The API reference for MobilityData's hosted instance is published at https://mobilitydata.github.io/gbfs-validator-java/. The [API docs workflow](.github/workflows/api-docs.yml) builds it from `openapi.yaml` and [`docs/api/openapi-overlay.yaml`](docs/api/openapi-overlay.yaml), which adds the hosted servers, terms of service and contact, each time either file changes on `master`.
 
+### Authentication
+
+Protected feeds can be loaded with credentials in the `auth` object of the request. `authType` selects the kind:
+
+| `authType` | Fields |
+| --- | --- |
+| `basicAuth` | `username`, `password` |
+| `bearerToken` | `token` |
+| `oauthClientCredentialsGrant` | `clientId`, `clientSecret`, `tokenUrl` |
+| `customHeaders` | `headers`: a list of `{ "key": ..., "value": ... }` |
+
+Custom headers cover feeds that expect an API key or another header of their own:
+
+    {
+      "feedUrl": "https://example.com/gbfs.json",
+      "auth": {
+        "authType": "customHeaders",
+        "headers": [{ "key": "X-API-Key", "value": "THE_API_KEY" }]
+      }
+    }
+
+Entries whose key is empty are skipped. A header name that is not valid, a value with a line break, or a header the HTTP client manages itself (such as `Host` or `Content-Length`) is rejected with status 400.
+
+With the CLI, pass `--auth-type HEADERS` and one `-H "Name: value"` (or `--header`) per header:
+
+    java -jar gbfs-validator-cli.jar -u https://example.com/gbfs.json --auth-type HEADERS -H "X-API-Key: THE_API_KEY"
+
+As a library, pass a `CustomHeadersAuth` to `Loader.load`.
+
 ### Private networks and local files
 
 By default the API only loads feeds from public internet addresses. It refuses any URL that resolves to a loopback, private, link-local or other non-public address, including URLs listed in the discovery file, OAuth token URLs and redirect targets. It also refuses `file:` URLs. Refused files are reported as `CONNECTION_ERROR` or `UNSUPPORTED_SCHEME` system errors.
@@ -95,9 +124,9 @@ The CLI and the `Loader` class used as a library are not affected: `new Loader()
 
 ### Redirects and credentials
 
-Feed credentials (basic, bearer or OAuth) are only sent to the requested host and port. A redirect to another host or port is not followed for such requests and is reported as a `REDIRECT_BLOCKED` system error naming both origins. Use the final URL as the feed URL instead.
+Feed credentials (basic, bearer, OAuth or custom headers given in `auth`) are only sent to the requested host and port. A redirect to another host or port is not followed for such requests and is reported as a `REDIRECT_BLOCKED` system error naming both origins. Use the final URL as the feed URL instead.
 
-Custom headers (`loader.http.headers`) are sent with every request, to any URL a caller supplies, so do not put secrets in them. When the `Loader` class is used as a library without `publicNetworkOnly`, custom headers are treated like credentials.
+Custom headers configured on the server (`loader.http.headers`) are sent with every request, to any URL a caller supplies, so do not put secrets in them. When the `Loader` class is used as a library without `publicNetworkOnly`, custom headers are treated like credentials.
 
 ## Releasing
 

@@ -51,16 +51,16 @@ components:
                 type: string
                 example: "https://example.com/gbfs.json"
               auth:
+                description: |
+                  Credentials for a protected feed. authType selects the kind: basicAuth,
+                  bearerToken, oauthClientCredentialsGrant or customHeaders.
+                # No discriminator: the generated Jackson subtype mapping rejects these authType
+                # values, because the generated schema classes do not extend the auth class.
                 oneOf:
                   - $ref: '#/components/schemas/BasicAuth'
                   - $ref: '#/components/schemas/BearerTokenAuth'
                   - $ref: '#/components/schemas/OAuthClientCredentialsGrantAuth'
-                discriminator:
-                  propertyName: authType
-                  mapping:
-                    basicAuth: '#/components/schemas/BasicAuth'
-                    bearerToken: '#/components/schemas/BearerTokenAuth'
-                    oauthClientCredentialsGrant: '#/components/schemas/OAuthClientCredentialsGrantAuth'
+                  - $ref: '#/components/schemas/CustomHeadersAuth'
           # Request example without auth, so "Try it out" in Swagger UI works as is for a public feed.
           example:
             feedUrl: "https://gbfs.lyft.com/gbfs/2.3/bay/gbfs.json"
@@ -71,7 +71,8 @@ components:
       properties:
         authType:
           type: string
-          example: "BasicAuth"
+          description: Must be basicAuth
+          example: basicAuth
         username:
           type: string
           example: username
@@ -84,6 +85,7 @@ components:
       properties:
         authType:
           type: string
+          description: Must be bearerToken
           example: bearerToken
         token:
           type: string
@@ -94,7 +96,8 @@ components:
       properties:
         authType:
           type: string
-          example: "OAuthClientCredentialsGrantAuth"
+          description: Must be oauthClientCredentialsGrant
+          example: oauthClientCredentialsGrant
         clientId:
           type: string
           example: "CLIENT_ID"
@@ -104,6 +107,38 @@ components:
         tokenUrl:
           type: string
           example: "https://token.example.com"
+
+    CustomHeadersAuth:
+      type: object
+      description: |
+        Arbitrary HTTP headers sent with every feed request, for example an API key header.
+        Like other credentials, they are only sent to the requested origin: a redirect to
+        another origin is not followed. Entries whose key is empty are ignored. Host and other
+        connection headers are not allowed.
+      properties:
+        authType:
+          type: string
+          description: Must be customHeaders
+          example: customHeaders
+        headers:
+          type: array
+          items:
+            $ref: '#/components/schemas/HttpHeader'
+
+    HttpHeader:
+      type: object
+      required:
+        - key
+        - value
+      properties:
+        key:
+          type: string
+          description: Header name
+          example: "X-API-Key"
+        value:
+          type: string
+          description: Header value
+          example: "THE_API_KEY"
 
     FileError:
       type: object

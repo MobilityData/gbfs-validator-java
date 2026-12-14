@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mobilitydata.gbfs.validator.loader.auth.CustomHeadersAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth;
 
 /** Loader with publicNetworkOnly, as the HTTP API uses it: no local files, no private networks. */
@@ -329,6 +330,32 @@ public class PublicNetworkOnlyTest {
     } finally {
       trusting.close();
       other.stop();
+    }
+  }
+
+  @Test
+  void customHeadersAuthIsNotSentToAnotherOrigin() throws IOException {
+    // Configured custom headers are not sensitive in this mode, but per-request custom headers
+    // carry the caller's credentials, so a cross-origin redirect is still not followed.
+    stubFor(
+      get("/gbfs.json")
+        .willReturn(
+          aResponse()
+            .withStatus(302)
+            .withHeader("Location", url("127.0.0.1", "/final.json"))
+        )
+    );
+    Loader loader = loaderTrustingLocalhost();
+    try {
+      LoaderError error = onlyError(
+        loader.load(
+          url("localhost", "/gbfs.json"),
+          new CustomHeadersAuth(Map.of("X-Api-Key", "key"))
+        )
+      );
+      assertEquals("REDIRECT_BLOCKED", error.error());
+    } finally {
+      loader.close();
     }
   }
 }

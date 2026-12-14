@@ -10,7 +10,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hc.core5.http.HttpHeaders;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mobilitydata.gbfs.validator.loader.auth.BasicAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth;
+import org.mobilitydata.gbfs.validator.loader.auth.CustomHeadersAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -301,6 +304,81 @@ public class LoaderTest {
 
     wireMockServer.verify(postRequestedFor(urlEqualTo(tokenUrl)));
     wireMockServer.verify(0, getRequestedFor(urlEqualTo(gbfsUrl))); // GBFS endpoint should not be called
+  }
+
+  @Test
+  void testLoad_CustomHeadersAuth_SentToDiscoveryAndFeedFiles()
+    throws IOException {
+    String discoveryUrl = "/gbfs-custom-headers.json";
+    String systemInfoUrl = "/system_information-custom-headers.json";
+    String discoveryContentWithFeed = String.format(
+      "{\"version\": \"3.0\", \"data\": {\"feeds\": [{\"name\": \"system_information\", \"url\": \"%s%s\"}]}}",
+      getBaseUrl(),
+      systemInfoUrl
+    );
+
+    stubFor(
+      get(urlEqualTo(discoveryUrl))
+        .withHeader("X-Api-Key", equalTo("the-key"))
+        .withHeader("X-Client", equalTo("validator"))
+        .willReturn(aResponse().withBody(discoveryContentWithFeed))
+    );
+    stubFor(
+      get(urlEqualTo(systemInfoUrl))
+        .withHeader("X-Api-Key", equalTo("the-key"))
+        .withHeader("X-Client", equalTo("validator"))
+        .willReturn(aResponse().withBody(systemInformationJson))
+    );
+
+    Map<String, String> headers = new LinkedHashMap<>();
+    headers.put("X-Api-Key", "the-key");
+    headers.put("X-Client", "validator");
+    List<LoadedFile> files = loader.load(
+      getBaseUrl() + discoveryUrl,
+      new CustomHeadersAuth(headers)
+    );
+
+    assertEquals(2, files.size());
+    files.forEach(file ->
+      assertTrue(file.loaderErrors().isEmpty(), file.loaderErrors().toString())
+    );
+    wireMockServer.verify(
+      getRequestedFor(urlEqualTo(systemInfoUrl))
+        .withHeader("X-Api-Key", equalTo("the-key"))
+        .withoutHeader(HttpHeaders.AUTHORIZATION)
+    );
+  }
+
+  @Test
+  void testLoad_CustomHeadersAuth_ReplacesConfiguredHeader()
+    throws IOException {
+    stubFor(
+      get(urlEqualTo("/gbfs.json"))
+        .willReturn(aResponse().withBody(gbfsDiscoveryJson))
+    );
+
+    Loader loaderWithHeaders = new Loader(
+      50,
+      20,
+      5,
+      5,
+      4,
+      Map.of("X-Api-Key", "configured", "X-Configured", "kept")
+    );
+    try {
+      loaderWithHeaders.load(
+        getBaseUrl() + "/gbfs.json",
+        new CustomHeadersAuth(Map.of("x-api-key", "from-request"))
+      );
+    } finally {
+      loaderWithHeaders.close();
+    }
+
+    wireMockServer.verify(
+      getRequestedFor(urlEqualTo("/gbfs.json"))
+        .withHeader("X-Api-Key", equalTo("from-request"))
+        .withHeader("X-Configured", equalTo("kept"))
+    );
   }
 
   @Test
