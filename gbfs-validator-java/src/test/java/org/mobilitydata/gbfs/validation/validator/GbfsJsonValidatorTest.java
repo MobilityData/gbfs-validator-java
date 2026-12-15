@@ -531,6 +531,88 @@ class GbfsJsonValidatorTest {
   }
 
   @Test
+  void testDuplicateKeyInOneFileStillValidatesOtherFiles() {
+    GbfsJsonValidator validator = new GbfsJsonValidator();
+    String systemInformation =
+      """
+      {
+        "last_updated": "2024-03-21T09:25:53.343Z",
+        "ttl": 1800,
+        "version": "3.0",
+        "data": {
+          "rental_apps": {
+            "android": { "store_uri": "https://a.example.com" },
+            "android": { "store_uri": "https://b.example.com" }
+          }
+        }
+      }
+      """;
+
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    deliveryMap.put("gbfs", getFixture("fixtures/v3.0/gbfs.json"));
+    deliveryMap.put(
+      "system_information",
+      new ByteArrayInputStream(
+        systemInformation.getBytes(StandardCharsets.UTF_8)
+      )
+    );
+    deliveryMap.put(
+      "gbfs_versions",
+      getFixture("fixtures/v3.0/gbfs_versions.json")
+    );
+
+    ValidationResult result = validator.validate(deliveryMap);
+
+    Assertions.assertEquals("3.0", result.summary().version());
+    FileValidationResult systemInfoResult = result
+      .files()
+      .get("system_information");
+    Assertions.assertTrue(systemInfoResult.exists());
+    Assertions.assertNotNull(systemInfoResult.schema());
+    Assertions.assertEquals(1, systemInfoResult.validatorErrors().size());
+    Assertions.assertEquals(
+      "PARSE_ERROR",
+      systemInfoResult.validatorErrors().get(0).error()
+    );
+    Assertions.assertTrue(
+      systemInfoResult
+        .validatorErrors()
+        .get(0)
+        .message()
+        .contains("Duplicate key \"android\"")
+    );
+    Assertions.assertEquals(0, result.files().get("gbfs").errorsCount());
+    Assertions.assertEquals(
+      0,
+      result.files().get("gbfs_versions").errorsCount()
+    );
+  }
+
+  @Test
+  void testTruncatedFileInDeliveryReturnsParseError() {
+    GbfsJsonValidator validator = new GbfsJsonValidator();
+
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    deliveryMap.put("gbfs", getFixture("fixtures/v2.2/gbfs.json"));
+    deliveryMap.put(
+      "system_information",
+      new ByteArrayInputStream("{\"data\": {".getBytes(StandardCharsets.UTF_8))
+    );
+
+    ValidationResult result = validator.validate(deliveryMap);
+
+    FileValidationResult systemInfoResult = result
+      .files()
+      .get("system_information");
+    Assertions.assertTrue(systemInfoResult.exists());
+    Assertions.assertEquals(
+      "PARSE_ERROR",
+      systemInfoResult.validatorErrors().get(0).error()
+    );
+    Assertions.assertEquals(0, result.files().get("gbfs").errorsCount());
+  }
+
+  @Test
   void testMissingRequiredFile() {
     GbfsJsonValidator validator = new GbfsJsonValidator();
 
