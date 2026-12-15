@@ -48,13 +48,32 @@ class CustomHeadersAuthTest {
       "X Api Key",
       "X-Api-Key:",
       "X-Ä",
-      "X\r\nInjected"
+      "X\r\nInjected",
+      "X-API-Key: secret"
     )) {
-      assertThrows(
+      IllegalArgumentException e = assertThrows(
         IllegalArgumentException.class,
         () -> new CustomHeadersAuth(Map.of(name, "value")),
         name
       );
+      assertEquals("Invalid header name", e.getMessage());
+    }
+  }
+
+  @Test
+  void errorsDoNotRepeatTheHeaderName() {
+    // A key pasted alone into the name is still a valid header name.
+    Map<String, String> missingValue = new LinkedHashMap<>();
+    missingValue.put("secretkey123", null);
+    for (Map<String, String> headers : List.of(
+      missingValue,
+      Map.of("secretkey123", "a\nb")
+    )) {
+      IllegalArgumentException e = assertThrows(
+        IllegalArgumentException.class,
+        () -> new CustomHeadersAuth(headers)
+      );
+      assertFalse(e.getMessage().contains("secretkey123"), e.getMessage());
     }
   }
 

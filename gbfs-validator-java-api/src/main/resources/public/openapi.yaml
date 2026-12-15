@@ -30,7 +30,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ValidationResult"
         '400':
-          description: The feedUrl is missing or is not a valid URL
+          description: |
+            The feedUrl is missing or is not a valid URL, or auth is invalid: authType is missing
+            or unsupported, the fields its type needs are missing, or a custom header is invalid.
           content:
             application/json:
               schema:
@@ -112,10 +114,10 @@ components:
     CustomHeadersAuth:
       type: object
       description: |
-        Arbitrary HTTP headers sent with every feed request, for example an API key header.
-        Like other credentials, they are only sent to the requested origin: a redirect to
-        another origin is not followed. Entries whose key is empty are ignored, but at least
-        one header must remain. Host and other connection headers are not allowed.
+        Credential headers, such as an API key, sent with every feed request. They are treated
+        as secrets: only sent to the requested origin, so a redirect to another origin is not
+        followed. Entries whose key is empty are ignored, but at least one header must remain.
+        Host and headers the HTTP client manages, such as Content-Length or Connection, are not allowed.
       properties:
         authType:
           type: string

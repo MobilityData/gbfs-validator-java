@@ -1,6 +1,5 @@
 package org.mobilitydata.gbfs.validator.api;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -205,7 +204,7 @@ public class CustomHeadersAuthIntegrationTest {
           )
       )
       .andExpect(status().isBadRequest())
-      .andExpect(status().reason(containsString("Header not allowed: Host")));
+      .andExpect(jsonPath("$.message").value("Header not allowed: Host"));
 
     assertEquals(List.of(), receivedApiKeys);
   }

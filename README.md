@@ -92,7 +92,7 @@ Protected feeds can be loaded with credentials in the `auth` object of the reque
 | `oauthClientCredentialsGrant` | `clientId`, `clientSecret`, `tokenUrl` |
 | `customHeaders` | `headers`: a list of `{ "key": ..., "value": ... }` |
 
-Custom headers cover feeds that expect an API key or another header of their own:
+Custom headers are for credentials, such as an API key header a feed expects. They are treated as secrets, like the other auth types, so they are only sent to the requested origin (see [Redirects and credentials](#redirects-and-credentials)):
 
     {
       "feedUrl": "https://example.com/gbfs.json",
@@ -104,7 +104,7 @@ Custom headers cover feeds that expect an API key or another header of their own
 
 Entries whose key is empty are skipped, but at least one header must remain. A header name that is not valid, a value with a line break, or a header the HTTP client manages itself (such as `Host` or `Content-Length`) is rejected with status 400.
 
-An `auth` object with a missing or unsupported `authType`, or without the fields its type needs, is rejected with status 400 rather than ignored.
+An `auth` object with a missing or unsupported `authType`, or without the fields its type needs, is rejected with status 400 rather than ignored. The response body gives the reason in `message`, for example `{"status": 400, "error": "Bad Request", "message": "Unsupported auth.authType: bearerTokne. Expected one of [...]"}`.
 
 With the CLI, pass `--auth-type HEADERS` and one `-H "Name: value"` (or `--header`) per header:
 

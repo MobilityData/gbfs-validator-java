@@ -303,8 +303,9 @@ public class ValidateIntegrationTest {
             )
         )
         .andExpect(status().isBadRequest())
-        .andExpect(status().reason(containsString(entry.getValue())))
-        .andExpect(status().reason(not(containsString("secret"))));
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.message", containsString(entry.getValue())))
+        .andExpect(jsonPath("$.message", not(containsString("secret"))));
     }
   }
 }

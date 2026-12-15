@@ -76,13 +76,15 @@ public class CustomHeadersAuth implements Authentication {
 
   private static void validate(String name, String value) {
     if (name == null || !HEADER_NAME.matcher(name).matches()) {
-      throw new IllegalArgumentException("Invalid header name: " + name);
+      // Names are not echoed: a value pasted into the name, such as "X-API-Key: secret", would
+      // come back in the error. Only names from the fixed list below are safe to repeat.
+      throw new IllegalArgumentException("Invalid header name");
     }
     if (RESTRICTED_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
       throw new IllegalArgumentException("Header not allowed: " + name);
     }
     if (value == null) {
-      throw new IllegalArgumentException("Missing value for header: " + name);
+      throw new IllegalArgumentException("Missing header value");
     }
     if (
       value.indexOf('\r') >= 0 ||
@@ -90,7 +92,7 @@ public class CustomHeadersAuth implements Authentication {
       value.indexOf('\0') >= 0
     ) {
       throw new IllegalArgumentException(
-        "Header value must not contain line breaks: " + name
+        "Header value must not contain line breaks"
       );
     }
   }
