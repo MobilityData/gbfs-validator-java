@@ -1,0 +1,67 @@
+name: API docs
+# Publishes the GBFS Validator API reference (Swagger UI) to GitHub Pages:
+# https://mobilitydata.github.io/gbfs-validator-java/
+#
+# The published spec is the API module's openapi.yaml with docs/api/openapi-overlay.yaml
+# (MobilityData's hosted servers, terms and contact) merged in.
+# Pull requests only build the site, to check that the merge works. Pushes to master also deploy it.
+#
+# Requires Settings > Pages > Build and deployment > Source to be set to "GitHub Actions".
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - gbfs-validator-java-api/src/main/resources/public/openapi.yaml
+      - docs/api/**
+      - .github/workflows/api-docs.yml
+  pull_request:
+    branches:
+      - master
+    paths:
+      - gbfs-validator-java-api/src/main/resources/public/openapi.yaml
+      - docs/api/**
+      - .github/workflows/api-docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build site
+        # yq is preinstalled on GitHub-hosted Ubuntu runners.
+        # Deep-merges the overlay into the spec and drops YAML comments from the published file.
+        run: |
+          yq --version
+          mkdir -p _site
+          cp docs/api/index.html _site/
+          yq eval-all '(. as $item ireduce ({}; . * $item)) | ... comments = ""' \
+            gbfs-validator-java-api/src/main/resources/public/openapi.yaml \
+            docs/api/openapi-overlay.yaml > _site/openapi.yaml
+          cat _site/openapi.yaml
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
