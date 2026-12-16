@@ -28,6 +28,7 @@ import org.mobilitydata.gbfs.validation.validator.rules.NoInvalidReferenceToRegi
 import org.mobilitydata.gbfs.validation.validator.rules.NoInvalidReferenceToStation;
 import org.mobilitydata.gbfs.validation.validator.rules.NoInvalidReferenceToVehicleTypesInStationStatus;
 import org.mobilitydata.gbfs.validation.validator.rules.NoMissingCurrentRangeMetersInVehicleStatusForMotorizedVehicles;
+import org.mobilitydata.gbfs.validation.validator.rules.NoMissingDefaultPricingPlanIdWhenSystemPricingPlansExist;
 import org.mobilitydata.gbfs.validation.validator.rules.NoMissingOrInvalidVehicleTypeIdInVehicleStatusWhenVehicleTypesExist;
 import org.mobilitydata.gbfs.validation.validator.rules.NoMissingStoreUriInSystemInformation;
 import org.mobilitydata.gbfs.validation.validator.rules.NoMissingVehicleTypesAvailableWhenVehicleTypesExists;
@@ -53,7 +54,10 @@ public class Version30 extends AbstractVersion {
 
   static final Map<String, List<CustomRuleSchemaPatcher>> CUSTOM_RULES = Map.of(
     "vehicle_types",
-    List.of(new NoInvalidReferenceToPricingPlansInVehicleTypes()),
+    List.of(
+      new NoInvalidReferenceToPricingPlansInVehicleTypes(),
+      new NoMissingDefaultPricingPlanIdWhenSystemPricingPlansExist()
+    ),
     "station_status",
     List.of(
       new NoInvalidReferenceToVehicleTypesInStationStatus(),
