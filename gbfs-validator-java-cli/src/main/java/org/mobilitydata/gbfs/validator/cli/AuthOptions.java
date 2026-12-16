@@ -1,5 +1,6 @@
 package org.mobilitydata.gbfs.validator.cli;
 
+import java.util.List;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Option;
 
@@ -7,7 +8,7 @@ public class AuthOptions {
 
   @Option(
     names = { "--auth-type" },
-    description = "Authentication type: basic, bearer, or oauth"
+    description = "Authentication type: BASIC, BEARER, OAUTH or HEADERS"
   )
   AuthType authType;
 
@@ -19,6 +20,9 @@ public class AuthOptions {
 
   @ArgGroup(exclusive = false)
   OAuthOptions oauthOptions;
+
+  @ArgGroup(exclusive = false)
+  HeaderOptions headerOptions;
 
   public static class BasicAuthOptions {
 
@@ -69,5 +73,15 @@ public class AuthOptions {
       required = true
     )
     String tokenUrl;
+  }
+
+  public static class HeaderOptions {
+
+    @Option(
+      names = { "-H", "--header" },
+      description = "Custom header for HEADERS authentication, as \"Name: value\" (repeatable)",
+      required = true
+    )
+    List<String> headers;
   }
 }

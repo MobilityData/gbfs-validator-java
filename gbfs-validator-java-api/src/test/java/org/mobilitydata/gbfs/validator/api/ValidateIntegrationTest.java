@@ -1,5 +1,7 @@
 package org.mobilitydata.gbfs.validator.api;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -7,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -300,5 +304,69 @@ public class ValidateIntegrationTest {
       .andExpect(jsonPath("$.status").value(400))
       .andExpect(jsonPath("$.error").value("Bad Request"))
       .andExpect(jsonPath("$.message").value("feedUrl is not a valid URL"));
+  }
+
+  /**
+   * Clients send authType as the discriminator value from the OpenAPI spec. Serializing the
+   * generated model with objectMapper, as the tests above do, does not, so these send raw JSON.
+   */
+  @Test
+  void testValidate_RawJsonAuthTypes_Accepted() throws Exception {
+    String feedUrl =
+      "file://" + testFeedDir.resolve("gbfs.json").toAbsolutePath();
+    List<String> auths = List.of(
+      "{\"authType\": \"basicAuth\", \"username\": \"user\", \"password\": \"pass\"}",
+      "{\"authType\": \"bearerToken\", \"token\": \"token123\"}",
+      "{\"authType\": \"oauthClientCredentialsGrant\", \"clientId\": \"id\", \"clientSecret\": \"secret\", \"tokenUrl\": \"https://auth.example.com/token\"}",
+      "{\"authType\": \"customHeaders\", \"headers\": [{\"key\": \"X-Api-Key\", \"value\": \"key\"}]}"
+    );
+    for (String auth : auths) {
+      mockMvc
+        .perform(
+          post("/validate")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+              "{\"feedUrl\": \"" + feedUrl + "\", \"auth\": " + auth + "}"
+            )
+        )
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.summary.files").isNotEmpty());
+    }
+  }
+
+  @Test
+  void testValidate_MalformedAuth_BadRequest() throws Exception {
+    String feedUrl =
+      "file://" + testFeedDir.resolve("gbfs.json").toAbsolutePath();
+    Map<String, String> reasonByAuth = Map.of(
+      "{\"authType\": \"bearerTokne\", \"token\": \"secret\"}",
+      "Unsupported auth.authType: bearerTokne",
+      "{\"token\": \"secret\"}",
+      "auth.authType is required",
+      "{\"authType\": \"basicAuth\", \"username\": \"user\"}",
+      "Incomplete credentials for auth.authType basicAuth",
+      "{\"authType\": \"oauthClientCredentialsGrant\", \"clientId\": \"id\", \"clientSecret\": \"secret\"}",
+      "Incomplete credentials for auth.authType oauthClientCredentialsGrant",
+      "{\"authType\": \"customHeaders\", \"headers\": [{\"key\": \"\", \"value\": \"\"}]}",
+      "at least one header"
+    );
+    for (Map.Entry<String, String> entry : reasonByAuth.entrySet()) {
+      mockMvc
+        .perform(
+          post("/validate")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+              "{\"feedUrl\": \"" +
+              feedUrl +
+              "\", \"auth\": " +
+              entry.getKey() +
+              "}"
+            )
+        )
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.status").value(400))
+        .andExpect(jsonPath("$.message", containsString(entry.getValue())))
+        .andExpect(jsonPath("$.message", not(containsString("secret"))));
+    }
   }
 }

@@ -60,6 +60,7 @@ import org.json.JSONTokener;
 import org.mobilitydata.gbfs.validator.loader.auth.Authentication;
 import org.mobilitydata.gbfs.validator.loader.auth.BasicAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth;
+import org.mobilitydata.gbfs.validator.loader.auth.CustomHeadersAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -490,6 +491,14 @@ public class Loader {
             e
           );
         }
+      } else if (auth instanceof CustomHeadersAuth customHeadersAuth) {
+        // Sent as sensitive headers, so they are never forwarded to another origin on redirect.
+        // They replace any configured custom header of the same name.
+        customHeadersAuth
+          .getHeaders()
+          .forEach((name, value) ->
+            httpGet.setHeader(new BasicHeader(name, value, true))
+          );
       }
     }
 
