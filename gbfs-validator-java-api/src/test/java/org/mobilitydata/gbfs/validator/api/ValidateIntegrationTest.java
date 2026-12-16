@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -229,6 +230,66 @@ public class ValidateIntegrationTest {
       .andExpect(jsonPath("$.status").value(400))
       .andExpect(jsonPath("$.error").value("Bad Request"))
       .andExpect(jsonPath("$.message").value("feedUrl is required"));
+  }
+
+  @Test
+  void testValidate_DuplicateJsonKey_ReportsParseError(@TempDir Path dir)
+    throws Exception {
+    Path systemInfo = dir.resolve("system_information.json");
+    Files.writeString(
+      systemInfo,
+      """
+      {
+        "last_updated": 1609459200,
+        "ttl": 0,
+        "version": "2.2",
+        "data": {
+          "rental_apps": {
+            "android": { "store_uri": "https://a.example.com" },
+            "android": { "store_uri": "https://b.example.com" }
+          }
+        }
+      }
+      """
+    );
+    Path gbfs = dir.resolve("gbfs.json");
+    Files.writeString(
+      gbfs,
+      String.format(
+        """
+        {
+          "last_updated": 1609459200,
+          "ttl": 0,
+          "version": "2.2",
+          "data": {
+            "en": {
+              "feeds": [
+                { "name": "system_information", "url": "file://%s" }
+              ]
+            }
+          }
+        }
+        """,
+        systemInfo.toAbsolutePath()
+      )
+    );
+
+    ValidatePostRequest request = new ValidatePostRequest();
+    request.setFeedUrl("file://" + gbfs.toAbsolutePath());
+
+    mockMvc
+      .perform(
+        post("/validate")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(objectMapper.writeValueAsString(request))
+      )
+      .andExpect(status().isOk())
+      .andExpect(
+        jsonPath(
+          "$.summary.files[?(@.name == 'system_information')].systemErrors[*].error"
+        )
+          .value(Matchers.hasItem("PARSE_ERROR"))
+      );
   }
 
   @Test
