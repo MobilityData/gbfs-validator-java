@@ -2,10 +2,24 @@ openapi: 3.0.0
 info:
   title: GBFS Validator API
   version: "0.1"
+  description: |
+    API for validating [GBFS](https://gbfs.org/) (General Bikeshare Feed Specification) feeds. See the
+    [GBFS specification](https://github.com/MobilityData/gbfs) for the rules feeds are checked against.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+tags:
+  - name: validation
+    description: Validate GBFS feeds against the GBFS specification
 paths:
   /validate:
     post:
       summary: Validate GBFS feed
+      description: |
+        Validate a GBFS feed. Provide the URL of the feed's auto-discovery file (`gbfs.json`) and, if the feed
+        requires it, authentication details. Returns the validation result for every file in the feed.
+      tags:
+        - validation
       requestBody:
         $ref: '#/components/requestBodies/ValidateRequestBody'
       responses:
@@ -15,6 +29,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ValidationResult"
+        '400':
+          description: |
+            The feedUrl is missing or is not a valid URL, or auth is invalid: authType is missing
+            or unsupported, the fields its type needs are missing, or a custom header is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestError"
 
 components:
   requestBodies:
@@ -31,16 +53,20 @@ components:
                 type: string
                 example: "https://example.com/gbfs.json"
               auth:
+                description: |
+                  Credentials for a protected feed. authType selects the kind: basicAuth,
+                  bearerToken, oauthClientCredentialsGrant or customHeaders. A missing or
+                  unsupported authType, or missing fields for it, is rejected with status 400.
+                # No discriminator: the generated Jackson subtype mapping rejects these authType
+                # values, because the generated schema classes do not extend the auth class.
                 oneOf:
                   - $ref: '#/components/schemas/BasicAuth'
                   - $ref: '#/components/schemas/BearerTokenAuth'
                   - $ref: '#/components/schemas/OAuthClientCredentialsGrantAuth'
-                discriminator:
-                  propertyName: authType
-                  mapping:
-                    basicAuth: '#/components/schemas/BasicAuth'
-                    bearerToken: '#/components/schemas/BearerTokenAuth'
-                    oauthClientCredentialsGrant: '#/components/schemas/OAuthClientCredentialsGrantAuth'
+                  - $ref: '#/components/schemas/CustomHeadersAuth'
+          # Request example without auth, so "Try it out" in Swagger UI works as is for a public feed.
+          example:
+            feedUrl: "https://gbfs.lyft.com/gbfs/2.3/bay/gbfs.json"
 
   schemas:
     BasicAuth:
@@ -48,7 +74,8 @@ components:
       properties:
         authType:
           type: string
-          example: "BasicAuth"
+          description: Must be basicAuth
+          example: basicAuth
         username:
           type: string
           example: username
@@ -61,6 +88,7 @@ components:
       properties:
         authType:
           type: string
+          description: Must be bearerToken
           example: bearerToken
         token:
           type: string
@@ -71,7 +99,8 @@ components:
       properties:
         authType:
           type: string
-          example: "OAuthClientCredentialsGrantAuth"
+          description: Must be oauthClientCredentialsGrant
+          example: oauthClientCredentialsGrant
         clientId:
           type: string
           example: "CLIENT_ID"
@@ -81,6 +110,38 @@ components:
         tokenUrl:
           type: string
           example: "https://token.example.com"
+
+    CustomHeadersAuth:
+      type: object
+      description: |
+        Credential headers, such as an API key, sent with every feed request. They are treated
+        as secrets: only sent to the requested origin, so a redirect to another origin is not
+        followed. Entries whose key is empty are ignored, but at least one header must remain.
+        Host and headers the HTTP client manages, such as Content-Length or Connection, are not allowed.
+      properties:
+        authType:
+          type: string
+          description: Must be customHeaders
+          example: customHeaders
+        headers:
+          type: array
+          items:
+            $ref: '#/components/schemas/HttpHeader'
+
+    HttpHeader:
+      type: object
+      required:
+        - key
+        - value
+      properties:
+        key:
+          type: string
+          description: Header name
+          example: "X-API-Key"
+        value:
+          type: string
+          description: Header value
+          example: "THE_API_KEY"
 
     FileError:
       type: object
@@ -104,6 +165,26 @@ components:
       required:
         - keyword
         - instancePath
+        - message
+
+    RequestError:
+      type: object
+      properties:
+        status:
+          type: integer
+          description: "HTTP status code."
+          example: 400
+        error:
+          type: string
+          description: "HTTP status reason."
+          example: Bad Request
+        message:
+          type: string
+          description: "Human-readable message describing why the request was rejected."
+          example: feedUrl is required
+      required:
+        - status
+        - error
         - message
 
     SystemError:

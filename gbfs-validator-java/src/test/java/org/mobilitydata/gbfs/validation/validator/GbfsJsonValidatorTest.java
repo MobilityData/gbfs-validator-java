@@ -25,9 +25,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import org.json.JSONObject;
+import org.json.JSONTokener;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mobilitydata.gbfs.validation.model.FileValidationError;
 import org.mobilitydata.gbfs.validation.model.FileValidationResult;
 import org.mobilitydata.gbfs.validation.model.ValidationResult;
 import org.mobilitydata.gbfs.validation.model.ValidatorError;
@@ -514,6 +518,83 @@ class GbfsJsonValidatorTest {
   }
 
   @Test
+  void testMissingDefaultPricingPlanIdWithPricingPlans() {
+    FileValidationResult result = validateVehicleTypesWithoutDefaultPricingPlan(
+      "3.0",
+      true
+    );
+
+    Assertions.assertEquals("3.0", result.version());
+    Assertions.assertEquals(1, result.errorsCount());
+    FileValidationError error = result.errors().get(0);
+    Assertions.assertEquals("required", error.keyword());
+    Assertions.assertEquals("#/data/vehicle_types/0", error.violationPath());
+    Assertions.assertTrue(error.message().contains("default_pricing_plan_id"));
+  }
+
+  @Test
+  void testMissingDefaultPricingPlanIdWithoutPricingPlans() {
+    FileValidationResult result = validateVehicleTypesWithoutDefaultPricingPlan(
+      "3.0",
+      false
+    );
+
+    Assertions.assertEquals("3.0", result.version());
+    Assertions.assertEquals(0, result.errorsCount());
+  }
+
+  @Test
+  void testDefaultPricingPlanIdIsOptionalInV2_3() {
+    FileValidationResult result = validateVehicleTypesWithoutDefaultPricingPlan(
+      "2.3",
+      true
+    );
+
+    Assertions.assertEquals("2.3", result.version());
+    Assertions.assertEquals(0, result.errorsCount());
+  }
+
+  /**
+   * Validates a vehicle_types file with a single vehicle type that has no pricing plan fields.
+   */
+  private FileValidationResult validateVehicleTypesWithoutDefaultPricingPlan(
+    String version,
+    boolean withPricingPlans
+  ) {
+    String fixtures = "fixtures/v" + version + "/";
+    JSONObject vehicleTypes = new JSONObject(
+      new JSONTokener(getFixture(fixtures + "vehicle_types.json"))
+    );
+    JSONObject data = vehicleTypes.getJSONObject("data");
+    JSONObject vehicleType = data
+      .getJSONArray("vehicle_types")
+      .getJSONObject(0);
+    vehicleType.remove("default_pricing_plan_id");
+    vehicleType.remove("pricing_plan_ids");
+    data.put("vehicle_types", List.of(vehicleType));
+
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    deliveryMap.put("gbfs", getFixture(fixtures + "gbfs.json"));
+    deliveryMap.put(
+      "vehicle_types",
+      new ByteArrayInputStream(
+        vehicleTypes.toString().getBytes(StandardCharsets.UTF_8)
+      )
+    );
+    if (withPricingPlans) {
+      deliveryMap.put(
+        "system_pricing_plans",
+        getFixture(fixtures + "system_pricing_plans.json")
+      );
+    }
+
+    return new GbfsJsonValidator()
+      .validate(deliveryMap)
+      .files()
+      .get("vehicle_types");
+  }
+
+  @Test
   void testMalformedVehicleAvailabilityReturnsParseError() {
     GbfsJsonValidator validator = new GbfsJsonValidator();
 
@@ -528,6 +609,88 @@ class GbfsJsonValidatorTest {
       result.validatorErrors().get(0).error()
     );
     Assertions.assertNotNull(result.schema());
+  }
+
+  @Test
+  void testDuplicateKeyInOneFileStillValidatesOtherFiles() {
+    GbfsJsonValidator validator = new GbfsJsonValidator();
+    String systemInformation =
+      """
+      {
+        "last_updated": "2024-03-21T09:25:53.343Z",
+        "ttl": 1800,
+        "version": "3.0",
+        "data": {
+          "rental_apps": {
+            "android": { "store_uri": "https://a.example.com" },
+            "android": { "store_uri": "https://b.example.com" }
+          }
+        }
+      }
+      """;
+
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    deliveryMap.put("gbfs", getFixture("fixtures/v3.0/gbfs.json"));
+    deliveryMap.put(
+      "system_information",
+      new ByteArrayInputStream(
+        systemInformation.getBytes(StandardCharsets.UTF_8)
+      )
+    );
+    deliveryMap.put(
+      "gbfs_versions",
+      getFixture("fixtures/v3.0/gbfs_versions.json")
+    );
+
+    ValidationResult result = validator.validate(deliveryMap);
+
+    Assertions.assertEquals("3.0", result.summary().version());
+    FileValidationResult systemInfoResult = result
+      .files()
+      .get("system_information");
+    Assertions.assertTrue(systemInfoResult.exists());
+    Assertions.assertNotNull(systemInfoResult.schema());
+    Assertions.assertEquals(1, systemInfoResult.validatorErrors().size());
+    Assertions.assertEquals(
+      "PARSE_ERROR",
+      systemInfoResult.validatorErrors().get(0).error()
+    );
+    Assertions.assertTrue(
+      systemInfoResult
+        .validatorErrors()
+        .get(0)
+        .message()
+        .contains("Duplicate key \"android\"")
+    );
+    Assertions.assertEquals(0, result.files().get("gbfs").errorsCount());
+    Assertions.assertEquals(
+      0,
+      result.files().get("gbfs_versions").errorsCount()
+    );
+  }
+
+  @Test
+  void testTruncatedFileInDeliveryReturnsParseError() {
+    GbfsJsonValidator validator = new GbfsJsonValidator();
+
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    deliveryMap.put("gbfs", getFixture("fixtures/v2.2/gbfs.json"));
+    deliveryMap.put(
+      "system_information",
+      new ByteArrayInputStream("{\"data\": {".getBytes(StandardCharsets.UTF_8))
+    );
+
+    ValidationResult result = validator.validate(deliveryMap);
+
+    FileValidationResult systemInfoResult = result
+      .files()
+      .get("system_information");
+    Assertions.assertTrue(systemInfoResult.exists());
+    Assertions.assertEquals(
+      "PARSE_ERROR",
+      systemInfoResult.validatorErrors().get(0).error()
+    );
+    Assertions.assertEquals(0, result.files().get("gbfs").errorsCount());
   }
 
   @Test
