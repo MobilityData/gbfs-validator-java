@@ -1,17 +1,27 @@
 package org.mobilitydata.gbfs.validator.cli;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 public class GbfsValidatorCliIntegrationTest {
+
+  @RegisterExtension
+  static WireMockExtension wireMock = WireMockExtension
+    .newInstance()
+    .options(wireMockConfig().dynamicPort())
+    .build();
 
   private static Path testFeedDir;
 
@@ -189,18 +199,18 @@ public class GbfsValidatorCliIntegrationTest {
   }
 
   @Test
-  void testCli_InvalidUrl_SystemError() {
-    CliResult result = execute(
-      "-u",
-      "https://invalid.example.com/nonexistent.json"
-    );
+  void testCli_FeedNotFound_SystemError() {
+    wireMock.stubFor(get("/nonexistent.json").willReturn(notFound()));
+
+    String feedUrl = wireMock.url("/nonexistent.json");
+    CliResult result = execute("-u", feedUrl);
 
     assertEquals(2, result.exitCode, "Should return system error code");
     assertTrue(
-      result.output.contains("ERROR") ||
-      result.output.contains("Failed to load"),
-      "Should show error message"
+      result.output.contains("Failed to load any feeds from " + feedUrl),
+      "Should show error message, got: " + result.output
     );
+    wireMock.verify(getRequestedFor(urlEqualTo("/nonexistent.json")));
   }
 
   @Test
