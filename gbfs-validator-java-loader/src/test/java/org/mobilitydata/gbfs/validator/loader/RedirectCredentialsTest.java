@@ -13,6 +13,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth;
+import org.mobilitydata.gbfs.validator.loader.auth.CustomHeadersAuth;
 import org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth;
 
 /**
@@ -88,6 +89,41 @@ public class RedirectCredentialsTest {
           url("localhost", "/gbfs.json"),
           new BearerTokenAuth("token")
         )
+      );
+    } finally {
+      loader.close();
+    }
+  }
+
+  @Test
+  void customHeadersAuthIsNotSentToAnotherOrigin() throws IOException {
+    redirectTo(url("127.0.0.1", "/final.json"));
+    Loader loader = new Loader();
+    try {
+      assertRedirectBlocked(
+        loader.load(
+          url("localhost", "/gbfs.json"),
+          new CustomHeadersAuth(Map.of("X-Api-Key", "key"))
+        )
+      );
+    } finally {
+      loader.close();
+    }
+  }
+
+  @Test
+  void redirectWithinTheOriginKeepsCustomHeadersAuth() throws IOException {
+    redirectTo("/final.json");
+    Loader loader = new Loader();
+    try {
+      List<LoadedFile> files = loader.load(
+        url("localhost", "/gbfs.json"),
+        new CustomHeadersAuth(Map.of("X-Api-Key", "key"))
+      );
+      assertTrue(files.get(0).loaderErrors().isEmpty());
+      verify(
+        getRequestedFor(urlEqualTo("/final.json"))
+          .withHeader("X-Api-Key", equalTo("key"))
       );
     } finally {
       loader.close();

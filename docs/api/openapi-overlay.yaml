@@ -1,0 +1,19 @@
+# Details of MobilityData's hosted GBFS Validator API.
+#
+# The API docs workflow (.github/workflows/api-docs.yml) merges this file into
+# gbfs-validator-java-api/src/main/resources/public/openapi.yaml before publishing the
+# docs to GitHub Pages. They are kept out of openapi.yaml because the server code is
+# generated from it and anyone can run their own instance of the API.
+info:
+  termsOfService: https://mobilitydatabase.org/terms-and-conditions
+  contact:
+    name: MobilityData
+    url: https://mobilitydata.org/
+    email: api@mobilitydata.org
+servers:
+  - url: https://gbfs.api.mobilitydatabase.org
+    description: Production
+  - url: https://qa.gbfs.api.mobilitydatabase.org
+    description: QA
+  - url: https://dev.gbfs.api.mobilitydatabase.org
+    description: Development

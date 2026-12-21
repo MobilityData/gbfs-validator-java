@@ -1,7 +1,7 @@
 {
   "last_updated": "2023-07-17T13:34:13+02:00",
   "ttl": 0,
-  "version": "3.1-RC3",
+  "version": "3.2-RC",
   "data": {
     "stations": [
       {
@@ -14,6 +14,7 @@
         ],
         "lat": 12.345678,
         "lon": 45.678901,
+        "city": "Example City",
         "station_opening_hours": "Su-Th 05:00-22:00; Fr-Sa 05:00-01:00",
         "parking_type": "underground_parking",
         "parking_hoop": false,

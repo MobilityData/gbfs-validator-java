@@ -93,6 +93,8 @@ public class GbfsJsonValidator implements GbfsValidator {
     Map<String, JSONObject> feedMap = parsedFeedsMap
       .entrySet()
       .stream()
+      // Files that failed to parse have no JSONObject; they are reported as parse errors below.
+      .filter(entry -> entry.getValue().jsonObject() != null)
       .collect(
         Collectors.toMap(
           Map.Entry::getKey,

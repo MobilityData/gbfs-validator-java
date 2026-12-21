@@ -25,8 +25,11 @@ import com.google.common.collect.MultimapBuilder;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.mobilitydata.gbfs.validation.GbfsValidator;
@@ -38,6 +41,7 @@ import org.mobilitydata.gbfs.validation.model.ValidatorError;
 import org.mobilitydata.gbfs.validator.api.gen.ValidateApiDelegate;
 import org.mobilitydata.gbfs.validator.api.model.FileError;
 import org.mobilitydata.gbfs.validator.api.model.GbfsFile;
+import org.mobilitydata.gbfs.validator.api.model.HttpHeader;
 import org.mobilitydata.gbfs.validator.api.model.SystemError;
 import org.mobilitydata.gbfs.validator.api.model.ValidatePostRequest;
 import org.mobilitydata.gbfs.validator.api.model.ValidatePostRequestAuth;
@@ -46,11 +50,14 @@ import org.mobilitydata.gbfs.validator.loader.LoadedFile;
 import org.mobilitydata.gbfs.validator.loader.Loader;
 import org.mobilitydata.gbfs.validator.loader.LoaderError;
 import org.mobilitydata.gbfs.validator.loader.auth.Authentication;
+import org.mobilitydata.gbfs.validator.loader.auth.CustomHeadersAuth;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Service implementation for GBFS validation API operations.
@@ -61,6 +68,13 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
 
   private static final Logger logger = LoggerFactory.getLogger(
     ValidateApiDelegateHandler.class
+  );
+
+  private static final List<String> SUPPORTED_AUTH_TYPES = List.of(
+    "basicAuth",
+    "bearerToken",
+    "oauthClientCredentialsGrant",
+    "customHeaders"
   );
 
   private final Loader loader;
@@ -100,6 +114,7 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
    *
    * @param validatePostRequest the validation request containing feed URL and optional authentication
    * @return validation results with file-level errors and system errors
+   * @throws ResponseStatusException with status 400 if the feed URL is missing or malformed
    */
   @Override
   public ResponseEntity<org.mobilitydata.gbfs.validator.api.model.ValidationResult> validatePost(
@@ -109,6 +124,7 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
       "Received request for url: {}",
       validatePostRequest.getFeedUrl()
     );
+    checkFeedUrl(validatePostRequest.getFeedUrl());
     try {
       Authentication loaderAuth = getAuthentication(validatePostRequest);
 
@@ -174,45 +190,126 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
     }
   }
 
+  private static void checkFeedUrl(String feedUrl) {
+    if (feedUrl == null || feedUrl.isBlank()) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "feedUrl is required"
+      );
+    }
+    try {
+      new URI(feedUrl);
+    } catch (URISyntaxException e) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "feedUrl is not a valid URL",
+        e
+      );
+    }
+  }
+
+  /**
+   * Maps the request's auth object to loader authentication, or null when the request has none.
+   *
+   * @throws ResponseStatusException with status 400 when authType is missing or unsupported, or
+   *     the credentials for it are incomplete or invalid, so they are never silently ignored
+   */
   private static Authentication getAuthentication(
     ValidatePostRequest validatePostRequest
   ) {
-    Authentication loaderAuth = null;
     ValidatePostRequestAuth apiAuth = validatePostRequest.getAuth();
+    if (apiAuth == null) {
+      return null;
+    }
 
-    if (apiAuth != null) {
-      String authType = apiAuth.getAuthType();
-      if ("basicAuth".equals(authType)) {
-        if (apiAuth.getUsername() != null && apiAuth.getPassword() != null) {
-          loaderAuth =
-            new org.mobilitydata.gbfs.validator.loader.auth.BasicAuth(
-              apiAuth.getUsername(),
-              apiAuth.getPassword()
-            );
-        }
-      } else if ("bearerToken".equals(authType)) {
-        if (apiAuth.getToken() != null) {
-          loaderAuth =
-            new org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth(
-              apiAuth.getToken()
-            );
-        }
-      } else if ("oauthClientCredentialsGrant".equals(authType)) {
+    String authType = apiAuth.getAuthType();
+    if (authType == null || authType.isBlank()) {
+      throw badRequest(
+        "auth.authType is required: one of " + SUPPORTED_AUTH_TYPES
+      );
+    }
+    return switch (authType) {
+      case "basicAuth" -> {
+        requireFields(authType, apiAuth.getUsername(), apiAuth.getPassword());
+        yield new org.mobilitydata.gbfs.validator.loader.auth.BasicAuth(
+          apiAuth.getUsername(),
+          apiAuth.getPassword()
+        );
+      }
+      case "bearerToken" -> {
+        requireFields(authType, apiAuth.getToken());
+        yield new org.mobilitydata.gbfs.validator.loader.auth.BearerTokenAuth(
+          apiAuth.getToken()
+        );
+      }
+      case "oauthClientCredentialsGrant" -> {
+        requireFields(
+          authType,
+          apiAuth.getClientId(),
+          apiAuth.getClientSecret(),
+          apiAuth.getTokenUrl()
+        );
+        yield new org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth(
+          apiAuth.getClientId(),
+          apiAuth.getClientSecret(),
+          apiAuth.getTokenUrl()
+        );
+      }
+      case "customHeaders" -> getCustomHeadersAuthentication(
+        apiAuth.getHeaders()
+      );
+      default -> throw badRequest(
+        "Unsupported auth.authType: " +
+        authType +
+        ". Expected one of " +
+        SUPPORTED_AUTH_TYPES
+      );
+    };
+  }
+
+  private static void requireFields(String authType, String... values) {
+    for (String value : values) {
+      if (value == null) {
+        throw badRequest(
+          "Incomplete credentials for auth.authType " +
+          authType +
+          ", see the API specification for its required fields"
+        );
+      }
+    }
+  }
+
+  private static ResponseStatusException badRequest(String reason) {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+  }
+
+  /**
+   * Maps the request's custom headers to loader authentication. Entries without a key, such as
+   * unused rows of a form, are skipped, but at least one header must remain.
+   *
+   * @throws ResponseStatusException with status 400 when no header remains, or a header name or
+   *     value is invalid
+   */
+  private static Authentication getCustomHeadersAuthentication(
+    List<HttpHeader> apiHeaders
+  ) {
+    Map<String, String> headers = new LinkedHashMap<>();
+    if (apiHeaders != null) {
+      for (HttpHeader header : apiHeaders) {
         if (
-          apiAuth.getClientId() != null &&
-          apiAuth.getClientSecret() != null &&
-          apiAuth.getTokenUrl() != null
+          header != null &&
+          header.getKey() != null &&
+          !header.getKey().isBlank()
         ) {
-          loaderAuth =
-            new org.mobilitydata.gbfs.validator.loader.auth.OAuthClientCredentialsGrantAuth(
-              apiAuth.getClientId(),
-              apiAuth.getClientSecret(),
-              apiAuth.getTokenUrl()
-            );
+          headers.put(header.getKey().strip(), header.getValue());
         }
       }
     }
-    return loaderAuth;
+    try {
+      return new CustomHeadersAuth(headers);
+    } catch (IllegalArgumentException e) {
+      throw badRequest(e.getMessage());
+    }
   }
 
   private org.mobilitydata.gbfs.validator.api.model.ValidationResult mergeValidationResults(
@@ -315,9 +412,14 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
 
       apiFile.setSystemErrors(combinedApiSystemErrors);
 
+      // The discovery file itself has no language, but a feed listed under a
+      // language (pre-v3 feeds list gbfs.json under each one) does.
       if (
-        loadedFile.fileName().equals("gbfs.json") ||
-        loadedFile.fileName().equals("gbfs")
+        language == null &&
+        (
+          loadedFile.fileName().equals("gbfs.json") ||
+          loadedFile.fileName().equals("gbfs")
+        )
       ) {
         apiFile.setLanguage(null);
       } else {
