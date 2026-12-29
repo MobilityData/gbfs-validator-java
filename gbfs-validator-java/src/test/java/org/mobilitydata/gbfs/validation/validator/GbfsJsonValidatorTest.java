@@ -612,6 +612,27 @@ class GbfsJsonValidatorTest {
   }
 
   @Test
+  void testParseErrorUsesSystemVersionWithoutDiscoveryFile() {
+    // An aggregate discovery file is validated once, separately from each system.
+    Map<String, InputStream> files = Map.of(
+      "system_information",
+      getFixture("fixtures/v3.0/system_information.json"),
+      "station_information",
+      new ByteArrayInputStream("{".getBytes(StandardCharsets.UTF_8))
+    );
+
+    FileValidationResult station = new GbfsJsonValidator()
+      .validate(files)
+      .files()
+      .get("station_information");
+
+    assertEquals("PARSE_ERROR", station.validatorErrors().get(0).error());
+    assertTrue(
+      new JSONObject(station.schema()).getString("$id").contains("/v3.0/")
+    );
+  }
+
+  @Test
   void testDuplicateKeyInOneFileStillValidatesOtherFiles() {
     GbfsJsonValidator validator = new GbfsJsonValidator();
     String systemInformation =

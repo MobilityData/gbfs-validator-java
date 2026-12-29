@@ -103,33 +103,26 @@ public class GbfsJsonValidator implements GbfsValidator {
       );
     Map<String, FileValidationResult> fileValidations = new HashMap<>();
 
-    Version version = detectVersionFromParsedFeeds(parsedFeedsMap);
-
     for (String feedName : FEEDS) {
-      ParsedFeedContainer parsedContainer = parsedFeedsMap.get(feedName);
-
-      if (parsedContainer == null) {
-        continue;
-      }
-
-      if (parsedContainer.jsonObject() == null) {
-        FileValidationResult result = createParsingErrorResult(
-          feedName,
-          parsedContainer,
-          version
-        );
+      FileValidationResult result = validateFile(feedName, feedMap);
+      if (result != null) {
         fileValidations.put(feedName, result);
-      } else {
-        FileValidationResult validationResult = validateFile(feedName, feedMap);
-        if (validationResult != null) {
-          fileValidations.put(feedName, validationResult);
-        }
       }
     }
 
-    // Re-evaluate version based on all successfully validated files, if necessary, or stick to initial.
-    // For now, the initial version detection is used for missing file checks.
-    version = findVersion(fileValidations); // This uses validated files' versions
+    // An aggregate feed shares its discovery file across systems. Resolve
+    // the version from the parsed siblings before choosing schemas for
+    // files that could not be parsed in this system.
+    Version version = findVersion(fileValidations);
+    for (String feedName : FEEDS) {
+      ParsedFeedContainer parsed = parsedFeedsMap.get(feedName);
+      if (parsed != null && parsed.jsonObject() == null) {
+        fileValidations.put(
+          feedName,
+          createParsingErrorResult(feedName, parsed, version)
+        );
+      }
+    }
 
     List<String> missingFiles = findMissingFiles(version, fileValidations);
     handleMissingFiles(fileValidations, missingFiles, version); // This creates FVRs for missing files
@@ -147,20 +140,6 @@ public class GbfsJsonValidator implements GbfsValidator {
     );
 
     return new ValidationResult(summary, fileValidations);
-  }
-
-  private Version detectVersionFromParsedFeeds(
-    Map<String, ParsedFeedContainer> parsedFeeds
-  ) {
-    ParsedFeedContainer gbfsContainer = parsedFeeds.get("gbfs");
-    if (gbfsContainer != null && gbfsContainer.jsonObject() != null) {
-      // Use optString to handle v1.0 feeds that don't have a version field
-      String versionStr = gbfsContainer.jsonObject().optString("version", null);
-      if (versionStr != null && !versionStr.isEmpty()) {
-        return VersionFactory.createVersion(versionStr);
-      }
-    }
-    return VersionFactory.createVersion(GbfsJsonValidator.DEFAULT_VERSION);
   }
 
   private List<String> findMissingFiles(

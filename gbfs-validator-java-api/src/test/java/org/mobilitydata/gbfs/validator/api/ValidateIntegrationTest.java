@@ -155,6 +155,106 @@ public class ValidateIntegrationTest {
   }
 
   @Test
+  void testValidate_AggregateFeed_UsesEachSystemsRegions(@TempDir Path dir)
+    throws Exception {
+    Path north = Files.createDirectory(dir.resolve("north"));
+    Path south = Files.createDirectory(dir.resolve("south"));
+    String system =
+      """
+      {"system_id":"%s","language":"en","name":"Test Bikes","timezone":"Europe/Oslo"}
+      """;
+    String regions =
+      """
+      {"regions":[{"region_id":"%s","name":"Test Region"}]}
+      """;
+    // Both stations reference the southern region. Only one belongs to it.
+    String stations =
+      """
+      {"stations":[{"station_id":"1","name":"Park","lat":60,"lon":10,"region_id":"south"}]}
+      """;
+
+    String stationStatus =
+      """
+      {"stations":[{"station_id":"1","is_installed":true,"is_renting":true,
+      "is_returning":true,"last_reported":1609459200,"num_bikes_available":2}]}
+      """;
+
+    // Deliberately list the regions in the opposite order to the stations.
+    List<Map<String, String>> feeds = List.of(
+      writeFeed(north, "system_information", system.formatted("north")),
+      writeFeed(south, "system_information", system.formatted("south")),
+      writeFeed(south, "system_regions", regions.formatted("south")),
+      writeFeed(north, "system_regions", regions.formatted("north")),
+      writeFeed(north, "station_information", stations),
+      writeFeed(south, "station_information", stations),
+      writeFeed(north, "station_status", stationStatus),
+      writeFeed(south, "station_status", stationStatus),
+      writeFeed(
+        dir,
+        "gbfs_versions",
+        """
+        {"versions":[{"version":"2.3","url":"https://example.org/gbfs.json"}]}
+        """
+      )
+    );
+
+    Map<String, String> discovery = writeFeed(
+      dir,
+      "gbfs",
+      objectMapper.writeValueAsString(Map.of("en", Map.of("feeds", feeds)))
+    );
+    ValidatePostRequest request = new ValidatePostRequest();
+    request.setFeedUrl(discovery.get("url"));
+
+    mockMvc
+      .perform(
+        post("/validate")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(objectMapper.writeValueAsString(request))
+      )
+      .andExpect(status().isOk())
+      .andExpect(
+        jsonPath("$.summary.files").value(Matchers.hasSize(feeds.size() + 1))
+      )
+      .andExpect(
+        jsonPath("$.summary.files[?(@.language == 'en')].url")
+          .value(
+            Matchers.equalTo(
+              feeds.stream().map(feed -> feed.get("url")).toList()
+            )
+          )
+      )
+      .andExpect(
+        jsonPath(
+          "$.summary.files[?(@.url == '%s')].errors[*].instancePath",
+          north.resolve("station_information.json").toUri()
+        )
+          .value(Matchers.contains("#/data/stations/0/region_id"))
+      )
+      .andExpect(
+        jsonPath(
+          "$.summary.files[?(@.url == '%s')].errors[*]",
+          south.resolve("station_information.json").toUri()
+        )
+          .isEmpty()
+      );
+  }
+
+  private static Map<String, String> writeFeed(
+    Path dir,
+    String name,
+    String data
+  ) throws Exception {
+    Path file = dir.resolve(name + ".json");
+    String body =
+      """
+      {"last_updated":1609459200,"ttl":0,"version":"2.3","data":%s}
+      """;
+    Files.writeString(file, body.formatted(data));
+    return Map.of("name", name, "url", file.toUri().toString());
+  }
+
+  @Test
   void testValidate_NoAuth_Success() throws Exception {
     // Create request with no auth
     ValidatePostRequest request = new ValidatePostRequest();
