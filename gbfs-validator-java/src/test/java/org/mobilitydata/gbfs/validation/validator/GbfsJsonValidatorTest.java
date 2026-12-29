@@ -313,58 +313,66 @@ class GbfsJsonValidatorTest {
 
   @Test
   void testSuccessfulV3_0Validation() {
-    GbfsJsonValidator validator = new GbfsJsonValidator();
-
-    Map<String, InputStream> deliveryMap = new HashMap<>();
-    deliveryMap.put("gbfs", getFixture("fixtures/v3.0/gbfs.json"));
-    deliveryMap.put(
-      "gbfs_versions",
-      getFixture("fixtures/v3.0/gbfs_versions.json")
-    );
-    deliveryMap.put(
-      "system_information",
-      getFixture("fixtures/v3.0/system_information.json")
-    );
-    deliveryMap.put(
-      "vehicle_types",
-      getFixture("fixtures/v3.0/vehicle_types.json")
-    );
-    deliveryMap.put(
-      "station_information",
-      getFixture("fixtures/v3.0/station_information.json")
-    );
-    deliveryMap.put(
-      "station_status",
+    ValidationResult result = validateV3_0Feeds(
       getFixture("fixtures/v3.0/station_status.json")
     );
-    deliveryMap.put(
-      "vehicle_status",
-      getFixture("fixtures/v3.0/vehicle_status.json")
-    );
-    deliveryMap.put("manifest", getFixture("fixtures/v3.0/manifest.json"));
-    deliveryMap.put(
-      "system_regions",
-      getFixture("fixtures/v3.0/system_regions.json")
-    );
-    deliveryMap.put(
-      "system_pricing_plans",
-      getFixture("fixtures/v3.0/system_pricing_plans.json")
-    );
-    deliveryMap.put(
-      "system_alerts",
-      getFixture("fixtures/v3.0/system_alerts.json")
-    );
-    deliveryMap.put(
-      "geofencing_zones",
-      getFixture("fixtures/v3.0/geofencing_zones.json")
-    );
-
-    ValidationResult result = validator.validate(deliveryMap);
 
     printErrors("3.0", result);
 
     Assertions.assertEquals("3.0", result.summary().version());
     Assertions.assertEquals(0, result.summary().errorsCount());
+  }
+
+  @Test
+  void testMismatchedStationIdsAcrossFeeds() {
+    JSONObject stationStatus = new JSONObject(
+      new JSONTokener(getFixture("fixtures/v3.0/station_status.json"))
+    );
+    // Renaming station1 in station_status leaves each feed with one unmatched ID.
+    stationStatus
+      .getJSONObject("data")
+      .getJSONArray("stations")
+      .getJSONObject(0)
+      .put("station_id", "unknown-station");
+
+    ValidationResult result = validateV3_0Feeds(
+      new ByteArrayInputStream(
+        stationStatus.toString().getBytes(StandardCharsets.UTF_8)
+      )
+    );
+
+    assertEquals(2, result.summary().errorsCount());
+    assertStationIdReferenceError(result.files().get("station_status"));
+    assertStationIdReferenceError(result.files().get("station_information"));
+  }
+
+  private ValidationResult validateV3_0Feeds(InputStream stationStatus) {
+    Map<String, InputStream> deliveryMap = new HashMap<>();
+    for (String file : List.of(
+      "gbfs",
+      "gbfs_versions",
+      "system_information",
+      "vehicle_types",
+      "station_information",
+      "vehicle_status",
+      "manifest",
+      "system_regions",
+      "system_pricing_plans",
+      "system_alerts",
+      "geofencing_zones"
+    )) {
+      deliveryMap.put(file, getFixture("fixtures/v3.0/" + file + ".json"));
+    }
+    deliveryMap.put("station_status", stationStatus);
+    return new GbfsJsonValidator().validate(deliveryMap);
+  }
+
+  private void assertStationIdReferenceError(FileValidationResult result) {
+    assertTrue(result.validatorErrors().isEmpty());
+    assertEquals(1, result.errors().size());
+    FileValidationError error = result.errors().get(0);
+    assertEquals("enum", error.keyword());
+    assertEquals("#/data/stations/0/station_id", error.violationPath());
   }
 
   @Test
