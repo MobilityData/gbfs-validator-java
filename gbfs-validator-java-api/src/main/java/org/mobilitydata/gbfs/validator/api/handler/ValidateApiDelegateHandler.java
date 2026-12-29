@@ -29,6 +29,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,6 @@ import org.mobilitydata.gbfs.validation.GbfsValidator;
 import org.mobilitydata.gbfs.validation.GbfsValidatorFactory;
 import org.mobilitydata.gbfs.validation.model.FileValidationError;
 import org.mobilitydata.gbfs.validation.model.FileValidationResult;
-import org.mobilitydata.gbfs.validation.model.ValidationResult;
 import org.mobilitydata.gbfs.validation.model.ValidatorError;
 import org.mobilitydata.gbfs.validator.api.gen.ValidateApiDelegate;
 import org.mobilitydata.gbfs.validator.api.model.FileError;
@@ -154,24 +154,12 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
         .asMap()
         .forEach((languageKey, loadedFilesForLang) -> {
           logger.debug("Processing language group: {}", languageKey);
-          Map<String, InputStream> validatorInputMap = new HashMap<>();
           List<LoadedFile> currentLanguageLoadedFiles = new ArrayList<>(
             loadedFilesForLang
           );
-
-          for (LoadedFile file : currentLanguageLoadedFiles) {
-            if (file.fileContents() != null) {
-              validatorInputMap.put(file.fileName(), file.fileContents());
-            }
-          }
-
-          ValidationResult internalValidationResult = validator.validate(
-            validatorInputMap
-          );
-
           resultsPerLanguage.add(
-            mapValidationResult(
-              internalValidationResult,
+            validateLanguage(
+              validator,
               currentLanguageLoadedFiles,
               "default_lang".equals(languageKey) ? null : languageKey
             )
@@ -188,6 +176,44 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
       logger.error("IOException during validation process", e);
       throw new RuntimeException(e);
     }
+  }
+
+  private static List<List<LoadedFile>> groupBySystem(List<LoadedFile> files) {
+    // A single system can publish its files on different paths or hosts.
+    // Only split a language if it has distinct system_information URLs.
+    long systemCount = files
+      .stream()
+      .filter(file -> "system_information".equals(file.fileName()))
+      .map(LoadedFile::url)
+      .distinct()
+      .limit(2)
+      .count();
+    if (systemCount < 2) {
+      return List.of(files);
+    }
+
+    Map<String, List<LoadedFile>> bySystem = new LinkedHashMap<>();
+    for (LoadedFile file : files) {
+      bySystem
+        .computeIfAbsent(systemKey(file), key -> new ArrayList<>())
+        .add(file);
+    }
+    return new ArrayList<>(bySystem.values());
+  }
+
+  // Use the sibling gbfs URL as a key without fetching it. This keeps
+  // both /oslo/station_status.json and /station_status?city=oslo layouts
+  // distinct by city. Shared files at the root are validated once.
+  private static String systemKey(LoadedFile file) {
+    String url = file.url();
+    String name = file.fileName();
+    int index = name == null ? -1 : url.lastIndexOf(name);
+    if (index < 0) {
+      return url;
+    }
+    return (
+      url.substring(0, index) + "gbfs" + url.substring(index + name.length())
+    );
   }
 
   private static void checkFeedUrl(String feedUrl) {
@@ -346,22 +372,30 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
     return mergedResult;
   }
 
-  private org.mobilitydata.gbfs.validator.api.model.ValidationResult mapValidationResult(
-    ValidationResult internalValidationResult,
-    List<LoadedFile> loadedFilesForLanguage,
+  private org.mobilitydata.gbfs.validator.api.model.ValidationResult validateLanguage(
+    GbfsValidator validator,
+    List<LoadedFile> files,
     String language
   ) {
+    // Results must follow the discovery order even if systems are interleaved.
+    // Map each system to API files before validating the next one, so we don't
+    // retain all of the validator's copies of the feed contents.
+    Map<LoadedFile, GbfsFile> results = new IdentityHashMap<>();
+    for (List<LoadedFile> system : groupBySystem(files)) {
+      Map<String, InputStream> inputs = new HashMap<>();
+      for (LoadedFile file : system) {
+        if (file.fileContents() != null) {
+          inputs.put(file.fileName(), file.fileContents());
+        }
+      }
+      var validated = validator.validate(inputs).files();
+      mapFiles(system, validated, language, results);
+    }
+
     ValidationResultSummary validationResultSummary =
       new ValidationResultSummary();
     validationResultSummary.setValidatorVersion(versionProvider.getVersion());
-
-    validationResultSummary.setFiles(
-      mapFiles(
-        loadedFilesForLanguage,
-        internalValidationResult.files(),
-        language
-      )
-    );
+    validationResultSummary.setFiles(files.stream().map(results::get).toList());
 
     org.mobilitydata.gbfs.validator.api.model.ValidationResult apiResult =
       new org.mobilitydata.gbfs.validator.api.model.ValidationResult();
@@ -369,14 +403,13 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
     return apiResult;
   }
 
-  private List<GbfsFile> mapFiles(
-    List<LoadedFile> loadedFilesForLanguage,
+  private void mapFiles(
+    List<LoadedFile> files,
     Map<String, FileValidationResult> validatedFileResultsMap,
-    String language
+    String language,
+    Map<LoadedFile, GbfsFile> results
   ) {
-    List<GbfsFile> apiGbfsFiles = new ArrayList<>();
-
-    for (LoadedFile loadedFile : loadedFilesForLanguage) {
+    for (LoadedFile loadedFile : files) {
       GbfsFile apiFile = new GbfsFile();
       apiFile.setName(loadedFile.fileName());
       apiFile.setUrl(loadedFile.url());
@@ -425,9 +458,8 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
       } else {
         apiFile.setLanguage(JsonNullable.of(language));
       }
-      apiGbfsFiles.add(apiFile);
+      results.put(loadedFile, apiFile);
     }
-    return apiGbfsFiles;
   }
 
   private List<SystemError> mapLoaderSystemErrorsToApi(
