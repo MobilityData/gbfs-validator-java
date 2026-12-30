@@ -33,6 +33,7 @@ paths:
           description: |
             The feedUrl is missing or is not a valid URL, or auth is invalid: authType is missing
             or unsupported, the fields its type needs are missing, or a custom header is invalid.
+            This response also applies when the feed declares an unsupported GBFS version.
           content:
             application/json:
               schema:

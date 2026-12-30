@@ -1,6 +1,8 @@
 package org.mobilitydata.gbfs.validator.api;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mobilitydata.gbfs.validator.api.handler.OpenApiGeneratorApplication;
 import org.mobilitydata.gbfs.validator.api.model.*;
@@ -119,6 +122,133 @@ public class ValidateIntegrationTest {
         multiLanguageGbfs.toAbsolutePath(),
         testFeedDir.resolve("system_information.json").toAbsolutePath()
       )
+    );
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "3.1", "3.2-RC" })
+  void testValidate_SupportedVersion(String version, @TempDir Path feedDir)
+    throws Exception {
+    Path gbfs = writeV3Feed(feedDir, version, version);
+
+    mockMvc
+      .perform(
+        post("/validate")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(
+            objectMapper.writeValueAsString(Map.of("feedUrl", gbfs.toUri()))
+          )
+      )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.summary.files", hasSize(3)))
+      .andExpect(
+        jsonPath(
+          "$.summary.files[?(@.name == 'gbfs')].version",
+          contains(version)
+        )
+      )
+      .andExpect(
+        jsonPath(
+          "$.summary.files[?(@.name == 'system_information')].version",
+          contains(version)
+        )
+      )
+      .andExpect(jsonPath("$.summary.files[*].errors[*]").isEmpty())
+      .andExpect(jsonPath("$.summary.files[*].systemErrors[*]").isEmpty());
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+    {
+      "3.1-RC3, 3.1, 3.1-RC3",
+      "3.1, 3.1-RC3, 3.1-RC3",
+      "3.2-RC1, 3.2-RC, 3.2-RC1",
+      "3.1-RC99, 3.1, 3.1-RC99",
+      "9.9, 3.1, 9.9",
+    }
+  )
+  void testValidate_UnsupportedVersion(
+    String discoveryVersion,
+    String systemVersion,
+    String unsupportedVersion,
+    @TempDir Path feedDir
+  ) throws Exception {
+    Path gbfs = writeV3Feed(feedDir, discoveryVersion, systemVersion);
+
+    mockMvc
+      .perform(
+        post("/validate")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(
+            objectMapper.writeValueAsString(Map.of("feedUrl", gbfs.toUri()))
+          )
+      )
+      .andExpect(status().isBadRequest())
+      .andExpect(jsonPath("$.status").value(400))
+      .andExpect(jsonPath("$.error").value("Bad Request"))
+      .andExpect(
+        jsonPath("$.message")
+          .value("Unsupported GBFS version: " + unsupportedVersion)
+      );
+  }
+
+  private static Path writeV3Feed(
+    Path feedDir,
+    String discoveryVersion,
+    String systemVersion
+  ) throws Exception {
+    Path system = Files.writeString(
+      feedDir.resolve("system_information.json"),
+      """
+      {
+        "last_updated": "2023-07-17T13:34:13+02:00",
+        "ttl": 0,
+        "version": "%s",
+        "data": {
+          "system_id": "test_system",
+          "languages": ["en"],
+          "name": [{"text": "Test Bike Share", "language": "en"}],
+          "opening_hours": "24/7",
+          "feed_contact_email": "test@example.com",
+          "timezone": "America/New_York"
+        }
+      }
+      """.formatted(
+          systemVersion
+        )
+    );
+    Path vehicles = Files.writeString(
+      feedDir.resolve("vehicle_status.json"),
+      """
+      {
+        "last_updated": "2023-07-17T13:34:13+02:00",
+        "ttl": 0,
+        "version": "%s",
+        "data": {"vehicles": []}
+      }
+      """.formatted(
+          discoveryVersion
+        )
+    );
+    return Files.writeString(
+      feedDir.resolve("gbfs.json"),
+      """
+      {
+        "last_updated": "2023-07-17T13:34:13+02:00",
+        "ttl": 0,
+        "version": "%s",
+        "data": {
+          "feeds": [
+            {"name": "system_information", "url": "%s"},
+            {"name": "vehicle_status", "url": "%s"}
+          ]
+        }
+      }
+      """.formatted(
+          discoveryVersion,
+          system.toUri(),
+          vehicles.toUri()
+        )
     );
   }
 

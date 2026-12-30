@@ -57,7 +57,7 @@ public class VersionFactory {
       case "3.2-RC":
         return new Version32RC();
       default:
-        throw new UnsupportedOperationException("Version not implemented");
+        throw new UnsupportedGbfsVersionException(version);
     }
   }
 

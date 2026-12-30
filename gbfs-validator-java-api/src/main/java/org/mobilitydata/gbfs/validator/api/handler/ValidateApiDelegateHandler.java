@@ -38,6 +38,7 @@ import org.mobilitydata.gbfs.validation.model.FileValidationError;
 import org.mobilitydata.gbfs.validation.model.FileValidationResult;
 import org.mobilitydata.gbfs.validation.model.ValidationResult;
 import org.mobilitydata.gbfs.validation.model.ValidatorError;
+import org.mobilitydata.gbfs.validation.validator.versions.UnsupportedGbfsVersionException;
 import org.mobilitydata.gbfs.validator.api.gen.ValidateApiDelegate;
 import org.mobilitydata.gbfs.validator.api.model.FileError;
 import org.mobilitydata.gbfs.validator.api.model.GbfsFile;
@@ -184,6 +185,8 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
         });
 
       return ResponseEntity.ok(mergeValidationResults(resultsPerLanguage));
+    } catch (UnsupportedGbfsVersionException e) {
+      throw badRequest(e.getMessage());
     } catch (IOException e) {
       logger.error("IOException during validation process", e);
       throw new RuntimeException(e);
