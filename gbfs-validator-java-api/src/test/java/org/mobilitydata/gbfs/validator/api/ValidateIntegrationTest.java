@@ -126,24 +126,10 @@ public class ValidateIntegrationTest {
   }
 
   @ParameterizedTest
-  @CsvSource(
-    {
-      "3.1, 3.1, 3.1, 3.1",
-      "3.2-RC, 3.2-RC, 3.2-RC, 3.2-RC",
-      "3.1-RC3, 3.1-RC2, 3.1, 3.1",
-      "3.1-RC, 3.1-RC99, 3.1, 3.1",
-      "3.2-RC1, 3.2-RC12, 3.2-RC, 3.2-RC",
-      "3.1-RC2, 3.2-RC2, 3.1, 3.2-RC",
-    }
-  )
-  void testValidate_SupportedVersion(
-    String discoveryVersion,
-    String systemVersion,
-    String discoverySchemaVersion,
-    String systemSchemaVersion,
-    @TempDir Path feedDir
-  ) throws Exception {
-    Path gbfs = writeV3Feed(feedDir, discoveryVersion, systemVersion);
+  @ValueSource(strings = { "3.1", "3.2-RC" })
+  void testValidate_SupportedVersion(String version, @TempDir Path feedDir)
+    throws Exception {
+    Path gbfs = writeV3Feed(feedDir, version, version);
 
     mockMvc
       .perform(
@@ -158,25 +144,13 @@ public class ValidateIntegrationTest {
       .andExpect(
         jsonPath(
           "$.summary.files[?(@.name == 'gbfs')].version",
-          contains(discoveryVersion)
-        )
-      )
-      .andExpect(
-        jsonPath(
-          "$.summary.files[?(@.name == 'gbfs')].validatedVersion",
-          contains(discoverySchemaVersion)
+          contains(version)
         )
       )
       .andExpect(
         jsonPath(
           "$.summary.files[?(@.name == 'system_information')].version",
-          contains(systemVersion)
-        )
-      )
-      .andExpect(
-        jsonPath(
-          "$.summary.files[?(@.name == 'system_information')].validatedVersion",
-          contains(systemSchemaVersion)
+          contains(version)
         )
       )
       .andExpect(jsonPath("$.summary.files[*].errors[*]").isEmpty())
@@ -185,7 +159,13 @@ public class ValidateIntegrationTest {
 
   @ParameterizedTest
   @CsvSource(
-    { "3.9-RC2, 3.1, 3.9-RC2", "3.1, 3.9-RC2, 3.9-RC2", "9.9, 3.1, 9.9" }
+    {
+      "3.1-RC3, 3.1, 3.1-RC3",
+      "3.1, 3.1-RC3, 3.1-RC3",
+      "3.2-RC1, 3.2-RC, 3.2-RC1",
+      "3.1-RC99, 3.1, 3.1-RC99",
+      "9.9, 3.1, 9.9",
+    }
   )
   void testValidate_UnsupportedVersion(
     String discoveryVersion,

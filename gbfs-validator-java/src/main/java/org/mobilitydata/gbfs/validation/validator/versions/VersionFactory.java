@@ -19,7 +19,6 @@
 package org.mobilitydata.gbfs.validation.validator.versions;
 
 import java.util.List;
-import java.util.regex.Pattern;
 
 public class VersionFactory {
 
@@ -35,48 +34,9 @@ public class VersionFactory {
     "1.0"
   );
 
-  private static final Pattern RELEASE_CANDIDATE = Pattern.compile(
-    "([0-9]+\\.[0-9]+)-RC[0-9]*"
-  );
-
   private VersionFactory() {}
 
-  public static boolean isSupportedVersion(String version) {
-    return SUPPORTED_VERSIONS_DESC.contains(version);
-  }
-
   public static Version createVersion(String version) {
-    if (isSupportedVersion(version)) {
-      return createSupportedVersion(version);
-    }
-
-    var candidate = RELEASE_CANDIDATE.matcher(version);
-    if (candidate.matches()) {
-      String stable = candidate.group(1);
-      String rc = stable + "-RC";
-      if (isSupportedVersion(stable)) {
-        return createAlias(version, createSupportedVersion(stable));
-      }
-      if (isSupportedVersion(rc)) {
-        return createAlias(version, createSupportedVersion(rc));
-      }
-    }
-    throw new UnsupportedGbfsVersionException(version);
-  }
-
-  private static AbstractVersion createAlias(
-    String declaredVersion,
-    AbstractVersion canonical
-  ) {
-    return new AbstractVersion(declaredVersion, canonical) {
-      @Override
-      public boolean isFileRequired(String file) {
-        return canonical.isFileRequired(file);
-      }
-    };
-  }
-
-  private static AbstractVersion createSupportedVersion(String version) {
     switch (version) {
       case "1.0":
         return new Version10();

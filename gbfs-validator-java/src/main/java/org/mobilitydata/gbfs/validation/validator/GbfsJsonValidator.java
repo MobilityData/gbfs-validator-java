@@ -364,7 +364,6 @@ public class GbfsJsonValidator implements GbfsValidator {
       supportedFeed ? schemaVersion.getSchema(feedName).toString() : null,
       parsedContainer.originalContent(),
       null,
-      supportedFeed ? schemaVersion.getSchemaVersion() : null,
       Collections.emptyList(),
       parsedContainer.parsingErrors()
     );

@@ -35,13 +35,6 @@ public interface Version {
   String getVersionString();
 
   /**
-   * The supported GBFS version whose schemas are used for validation.
-   */
-  default String getSchemaVersion() {
-    return getVersionString();
-  }
-
-  /**
    * The names of all the files in this version of GBFS
    * @return
    */

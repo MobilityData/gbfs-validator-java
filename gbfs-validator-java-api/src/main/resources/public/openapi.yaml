@@ -216,11 +216,6 @@ components:
         version:
           type: string
           example: "3.0"
-        validatedVersion:
-          type: string
-          nullable: true
-          description: Supported GBFS version whose schema was selected for this file.
-          example: "3.1"
         language:
           type: string
           nullable: true

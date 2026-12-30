@@ -41,13 +41,15 @@ public class FileValidator {
     new ConcurrentHashMap<>();
 
   public static FileValidator getFileValidator(String detectedVersion) {
-    if (!VersionFactory.isSupportedVersion(detectedVersion)) {
-      return new FileValidator(VersionFactory.createVersion(detectedVersion));
+    if (FILE_VALIDATORS.containsKey(detectedVersion)) {
+      return FILE_VALIDATORS.get(detectedVersion);
+    } else {
+      Version version = VersionFactory.createVersion(detectedVersion);
+
+      FileValidator fileValidator = new FileValidator(version);
+      FILE_VALIDATORS.put(detectedVersion, fileValidator);
+      return fileValidator;
     }
-    return FILE_VALIDATORS.computeIfAbsent(
-      detectedVersion,
-      version -> new FileValidator(VersionFactory.createVersion(version))
-    );
   }
 
   protected FileValidator(Version version) {
@@ -83,7 +85,6 @@ public class FileValidator {
         schema.toString(),
         Optional.ofNullable(feed).map(JSONObject::toString).orElse(null),
         version.getVersionString(),
-        version.getSchemaVersion(),
         validationErrors,
         java.util.Collections.emptyList() // Added for systemErrors
       );
@@ -133,7 +134,6 @@ public class FileValidator {
       version.getSchema(file).toString(),
       null,
       version.getVersionString(),
-      version.getSchemaVersion(),
       List.of(),
       java.util.Collections.emptyList()
     );

@@ -32,7 +32,6 @@ import java.util.stream.IntStream;
  * @param schema The schema used to validate the file
  * @param fileContents The contents of the file
  * @param version The version of the file
- * @param validatedVersion The supported version used to select the schema
  * @param errors A list of errors encountered while validating the file
  * @param validatorErrors A list of system errors encountered while trying to load or process the file
  */
@@ -44,7 +43,6 @@ public record FileValidationResult(
   String schema,
   String fileContents,
   String version,
-  String validatedVersion,
   List<FileValidationError> errors,
   List<ValidatorError> validatorErrors
 )
@@ -52,31 +50,6 @@ public record FileValidationResult(
   public FileValidationResult {
     errors = new ArrayList<>(errors);
     validatorErrors = new ArrayList<>(validatorErrors);
-  }
-
-  public FileValidationResult(
-    String file,
-    boolean required,
-    boolean exists,
-    int errorsCount,
-    String schema,
-    String fileContents,
-    String version,
-    List<FileValidationError> errors,
-    List<ValidatorError> validatorErrors
-  ) {
-    this(
-      file,
-      required,
-      exists,
-      errorsCount,
-      schema,
-      fileContents,
-      version,
-      null,
-      errors,
-      validatorErrors
-    );
   }
 
   @Override
@@ -100,9 +73,6 @@ public record FileValidationResult(
       '\'' +
       ", version='" +
       version +
-      '\'' +
-      ", validatedVersion='" +
-      validatedVersion +
       '\'' +
       ", errors=" +
       errors +

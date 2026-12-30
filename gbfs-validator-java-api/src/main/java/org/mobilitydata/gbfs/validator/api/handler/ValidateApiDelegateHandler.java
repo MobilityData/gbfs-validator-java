@@ -396,11 +396,6 @@ public class ValidateApiDelegateHandler implements ValidateApiDelegate {
       FileValidationResult validationResult = validatedFileResultsMap.get(
         loadedFile.fileName()
       );
-      apiFile.setValidatedVersion(
-        JsonNullable.of(
-          validationResult == null ? null : validationResult.validatedVersion()
-        )
-      );
 
       if (validationResult != null) {
         apiFile.setSchema(validationResult.schema());

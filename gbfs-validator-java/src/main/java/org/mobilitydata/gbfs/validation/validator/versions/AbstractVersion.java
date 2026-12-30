@@ -42,7 +42,6 @@ public abstract class AbstractVersion implements Version {
     AbstractVersion.class
   );
   private final String versionString;
-  private final String schemaVersion;
   private final List<String> feeds;
   private final Map<String, JSONObject> schemas = new ConcurrentHashMap<>();
   private final Map<String, List<CustomRuleSchemaPatcher>> customRules;
@@ -53,30 +52,19 @@ public abstract class AbstractVersion implements Version {
     Map<String, List<CustomRuleSchemaPatcher>> customRules
   ) {
     this.versionString = versionString;
-    this.schemaVersion = versionString;
     this.feeds = feeds;
     this.customRules = customRules;
   }
 
-  AbstractVersion(String versionString, AbstractVersion canonical) {
-    this.versionString = versionString;
-    this.schemaVersion = canonical.schemaVersion;
-    this.feeds = canonical.feeds;
-    this.customRules = canonical.customRules;
-  }
-
   protected AbstractVersion(String versionString, List<String> feeds) {
-    this(versionString, feeds, Map.of());
+    this.versionString = versionString;
+    this.feeds = feeds;
+    this.customRules = Map.of();
   }
 
   @Override
   public String getVersionString() {
     return versionString;
-  }
-
-  @Override
-  public String getSchemaVersion() {
-    return schemaVersion;
   }
 
   @Override
@@ -145,31 +133,19 @@ public abstract class AbstractVersion implements Version {
     InputStream inputStream =
       FileValidator.class.getClassLoader()
         .getResourceAsStream(
-          "schema/v" + schemaVersion + "/" + feedName + ".json"
+          "schema/v" + versionString + "/" + feedName + ".json"
         );
 
     if (inputStream == null) {
       logger.warn(
         "Unable to load schema version={} feedName={}",
-        schemaVersion,
+        versionString,
         feedName
       );
       return null;
     }
 
-    JSONObject schema = new JSONObject(new JSONTokener(inputStream));
-    if (!versionString.equals(schemaVersion)) {
-      JSONObject versionProperty = schema
-        .getJSONObject("properties")
-        .optJSONObject("version");
-      if (
-        versionProperty != null &&
-        schemaVersion.equals(versionProperty.optString("const"))
-      ) {
-        versionProperty.put("const", versionString);
-      }
-    }
-    return schema;
+    return new JSONObject(new JSONTokener(inputStream));
   }
 
   private org.everit.json.schema.Schema loadSchema(JSONObject rawSchema) {
