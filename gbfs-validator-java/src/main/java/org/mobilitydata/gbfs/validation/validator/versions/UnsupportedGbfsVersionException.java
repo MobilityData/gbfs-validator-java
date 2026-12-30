@@ -18,8 +18,13 @@
 
 package org.mobilitydata.gbfs.validation.validator.versions;
 
+import java.io.Serial;
+
 public class UnsupportedGbfsVersionException
   extends UnsupportedOperationException {
+
+  @Serial
+  private static final long serialVersionUID = 1L;
 
   public UnsupportedGbfsVersionException(String version) {
     super("Unsupported GBFS version: " + version);
